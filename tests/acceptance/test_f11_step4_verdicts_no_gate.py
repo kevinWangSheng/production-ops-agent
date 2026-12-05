@@ -1269,7 +1269,9 @@ def test_item3_the_observer_process_talks_to_its_prometheus_and_nothing_else(
     env.make_due(sid)
     _Prometheus.requests = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Prometheus)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    )
     thread.start()
     address = server.server_address[:2]
     connects: list[Any] = []

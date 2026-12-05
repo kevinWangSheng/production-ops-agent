@@ -369,6 +369,15 @@ def ch_error(code: int, message: str, status: int) -> Reply:
     return Reply(status=status, code=code, message=message)
 
 
+class _StubHTTPServer(ThreadingHTTPServer):
+    """Ignores client disconnects, as the handler already does on write."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
 class FakeClickHouse:
     """A ClickHouse HTTP interface stand-in on 127.0.0.1 (optionally TLS)."""
 
@@ -410,12 +419,16 @@ class FakeClickHouse:
             do_PUT = _handle
             do_HEAD = _handle
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = _StubHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         if tls is not None:
             self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever,
+            kwargs={"poll_interval": 0.02},
+            daemon=True,
+        )
         self.thread.start()
 
     def url(self, database: str = "c6tdb", scheme: str = "clickhouse+http") -> str:

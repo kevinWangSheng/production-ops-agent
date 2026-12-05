@@ -147,7 +147,9 @@ def served(store: Any) -> Iterator[str]:
     if not _answers(f"http://{host}:{port}/"):
         # ASSUMPTION: the interface does not say whether ``serve`` already
         # runs ``serve_forever``; start it here when nothing answers.
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        )
         thread.start()
     try:
         yield f"http://{host}:{port}"
@@ -160,7 +162,7 @@ def served(store: Any) -> Iterator[str]:
 
 def _answers(url: str) -> bool:
     try:
-        with _OPENER.open(urllib.request.Request(url, method="GET"), timeout=1.5):
+        with _OPENER.open(urllib.request.Request(url, method="GET"), timeout=0.1):
             return True
     except urllib.error.HTTPError:
         return True

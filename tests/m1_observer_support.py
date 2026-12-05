@@ -235,7 +235,9 @@ def _slow_server(handler_factory):
     from http.server import HTTPServer
 
     server = HTTPServer(("127.0.0.1", 0), handler_factory)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    ).start()
     return server
 
 
@@ -332,7 +334,9 @@ def _raw_server(payload: bytes, *, stall: float = 0.0):
             time.sleep(stall)
 
     server = socketserver.TCPServer(("127.0.0.1", 0), Raw)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    ).start()
     return server
 
 
