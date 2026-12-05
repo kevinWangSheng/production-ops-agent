@@ -568,21 +568,21 @@ class _SocketConnection:
             return [self._reply(depth + 1) for _ in range(number)]
         raise RedisProtocolError("unknown type")
 
-    def _shut(self) -> None:
+    def cancel(self) -> None:
+        """The watchdog's wakeup: shutdown only. Closing the fd from this
+        thread can lose the blocked recv's wakeup on macOS, leaving it to the
+        30 s backstop; the owner's ``close`` releases the fd."""
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
+    def close(self) -> None:
+        self.cancel()
         try:
             self._sock.close()
         except OSError:
             pass
-
-    def cancel(self) -> None:
-        self._shut()
-
-    def close(self) -> None:
-        self._shut()
 
 
 def default_connector(config: RedisConfig, timeout: float) -> RedisConnection:
