@@ -2790,8 +2790,3 @@ class InjectorHarness:
         return restore_fault(
             self.round_id, self.attempt_id, (), deps=self.deps, ledger=self._ledger()
         )
-
-    def flags_are_original(self) -> bool:
-        return self.lab.raw == self.lab.original and all(
-            self.lab.resolve(flag, "", 0) == "off" for flag in V2_FAULT_FLAGS
-        )

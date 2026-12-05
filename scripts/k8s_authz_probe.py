@@ -130,24 +130,6 @@ def _open(
         return 0, b""
 
 
-def https_transport(api_url: str, token: str, ca_file: str) -> Transport:
-    opener = _opener(ca_file)
-    base = api_url.rstrip("/")
-
-    def send(
-        method: str, path: str, headers: dict[str, str], body: bytes | None
-    ) -> tuple[int, bytes]:
-        req = urllib.request.Request(
-            base + path,
-            data=body,
-            headers={"Authorization": f"Bearer {token}", **headers},
-            method=method,
-        )
-        return _open(opener, req)
-
-    return send
-
-
 def authorization(env_file: Path) -> str:
     """The ``Authorization`` header value for the env file's token."""
     return "Bearer " + read_env(env_file)["OPSPILOT_K8S_TOKEN"]

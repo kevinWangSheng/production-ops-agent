@@ -315,7 +315,6 @@ class FirstRequestTap:
 
 
 MESSAGE_USER = "live-runner-operator"
-MESSAGE_EVENT_TOKEN = "live-runner-event-token"
 
 
 def message_app(store, log, evidence, face, versions, budget, run_seconds) -> dict:

@@ -63,17 +63,6 @@ def label_key(alert: Mapping[str, Any]) -> str | None:
     return canonical_labels(labels)
 
 
-def prefault_keys(alerts: Iterable[Mapping[str, Any]]) -> frozenset[str]:
-    """Label sets pending or firing before injection (environment noise)."""
-    keys = set()
-    for alert in alerts:
-        if alert.get("state") in ("pending", "firing"):
-            key = label_key(alert)
-            if key is not None:
-                keys.add(key)
-    return frozenset(keys)
-
-
 def prefault_active(alerts: Iterable[Mapping[str, Any]]) -> dict[str, str]:
     """Pre-fault pending or firing label sets -> their ``activeAt`` then."""
     out: dict[str, str] = {}

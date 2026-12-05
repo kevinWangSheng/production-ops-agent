@@ -94,9 +94,6 @@ class _ControlOps(_StoreBase):
             )
             return nxt
 
-    # Short names are useful to callers that model the domain operation directly.
-    suspend_global = set_global_suspension
-
     def set_target_suspension(
         self,
         target_id: UUID | None,
@@ -193,8 +190,6 @@ class _ControlOps(_StoreBase):
                 (target_id, suspended, nxt, actor),
             )
             return nxt
-
-    suspend_target = set_target_suspension
 
     def control_state(self, incident_id: UUID) -> dict[str, Any]:
         """控制状态的只读快照，供工具网关的 ``ControlAuthority`` 使用。

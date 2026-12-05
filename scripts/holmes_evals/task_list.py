@@ -19,7 +19,6 @@ from typing import Any, Literal
 
 TOOL = "TodoWrite"
 STATUSES = ("completed", "failed", "in_progress", "pending")
-TodoMode = Literal["question", "on", "off"]
 TodoSource = Literal["question", "forced"]
 TODO_MODES: tuple[str, ...] = ("question", "on", "off")
 

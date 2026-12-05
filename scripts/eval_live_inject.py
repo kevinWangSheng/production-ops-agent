@@ -353,12 +353,6 @@ ALERT_TARGET: Mapping[str, Any] = {
         "labels": {"namespace": LAB_NAMESPACE, "service": "checkout"},
     },
 }
-EXPECTED_OUTCOMES: Mapping[str, tuple[str, ...]] = {
-    "single": ("created",),
-    "duplicate": ("created", "replayed", "replayed"),
-    "refire": ("created", "resolved_attached", "attached"),
-    "unresolved_labels": ("handoff_created",),
-}
 
 
 def _utc(at: datetime) -> str:
