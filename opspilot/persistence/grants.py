@@ -491,20 +491,3 @@ RETENTION_GRANTS: Mapping[str, frozenset[str]] = (
         for relation, column in RETENTION_PAYLOADS.items()
     }
 )
-
-#: The 0023 guard triggers that narrow each retention UPDATE grant (SQLSTATE
-#: 42501), like ``TRIGGER_GUARDED`` for the runtime roles: the payload tables
-#: allow only present -> cleaned with the payload set to NULL; the incident,
-#: Run and session grants exist only for row locks (contract r2: the cleanup
-#: locks incident -> Run/session and rechecks), so every real UPDATE by a
-#: retention member is refused.
-RETENTION_TRIGGER_GUARDED: Mapping[str, tuple[str, str]] = {
-    relation: ("payload_clean_guard", RETENTION_ROLE) for relation in RETENTION_PAYLOADS
-} | {
-    relation: ("retention_lock_guard", RETENTION_ROLE)
-    for relation in (
-        "opspilot_incidents",
-        "opspilot_observation_sessions",
-        "opspilot_runs",
-    )
-}

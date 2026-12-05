@@ -928,10 +928,6 @@ def _from_ns(ns: int) -> datetime:
     return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=ns // 1000)
 
 
-def _selector_value(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"')
-
-
 def _spans(
     start: datetime, end: datetime, step: timedelta
 ) -> list[tuple[datetime, datetime]]:

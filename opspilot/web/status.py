@@ -96,7 +96,3 @@ def incident_status(
             return _STATUSES["watching"]
         return _STATUSES["root_cause"]
     return _STATUSES["needs_attention"]
-
-
-def status_named(key: str) -> IncidentStatus:
-    return _STATUSES[key]

@@ -51,7 +51,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Protocol
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES_PATH = ROOT / "evals/preregistered/f1-closure-paired-rules.json"
@@ -69,7 +69,6 @@ VOID_ACTIONS = {
     "ENV_SETUP_FAILED": "rerun_slot",
     "PROVIDER_5XX_STORM": "rerun_slot",
 }
-VOID_CLASSES = tuple(VOID_ACTIONS)
 #: The registered values of the rules file; ``load_rules`` refuses a file
 #: that states others, so the preregistration cannot drift silently (#514).
 REPETITIONS = 3
@@ -80,8 +79,6 @@ MAX_RERUNS_PER_WINDOW = 1
 #: r0.1-3: the shared-vCPU thresholds of the HOST_NOISE class.
 STEAL_LIMIT_PERCENT = 5.0
 BASELINE_P95_LIMIT_RATIO = 2.0
-
-SlotStatus = Literal["ran", "setup_failed", "aborted", "not_started"]
 
 
 class ScheduleError(Exception):
@@ -521,12 +518,6 @@ def rerun_decision(
         probe_baseline_p95_ms=probe_baseline_p95_ms,
     )
     return {k: out[k] for k in ("action", "systems", "note")}
-
-
-def classify_void(record: Mapping[str, Any], rules: Rules) -> str | None:
-    """The void class ``decide`` gives a finished window, or None."""
-    void = decide(record, rules)["void"]
-    return None if void is None else str(void)
 
 
 def host_noisy(noise: Any) -> bool:

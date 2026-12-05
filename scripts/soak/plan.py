@@ -50,9 +50,6 @@ NOISE_DELAY_S = 2 * HOUR
 NOISE_ON_S = 15 * MINUTE
 #: S-R6: the flags this soak moves; ``lab_fault.SOAK_FLAGS`` must equal it.
 FLAGS = frozenset({EPISODE_FLAG, *(flag for _, flag in NOISE)})
-MIDDLE_START_S = 12 * HOUR
-MIDDLE_END_S = 60 * HOUR
-AGENT_FAULT_SPACING_S = 2 * HOUR
 #: How long a conditional step waits for its condition before running anyway
 #: (the event log then says the condition was not met).
 CONDITION_WAIT_S = 30 * MINUTE

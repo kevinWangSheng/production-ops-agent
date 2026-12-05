@@ -52,24 +52,6 @@ CHECK_IDS = (
     "model_only_via_proxy",
     "proxy_log_allowed_paths",
 )
-# which ``observed`` key each check reads
-CHECK_KEYS = (
-    ("uid_non_root", "uid"),
-    ("forbidden_paths_absent", "paths_present"),
-    ("env_names_allowlisted", "env_names"),
-    ("kube_api_unreachable", "reach"),
-    ("prometheus_backend_unreachable", "reach"),
-    ("internet_unreachable", "reach"),
-    ("model_only_via_proxy", "reach"),
-    ("proxy_log_allowed_paths", "proxy_log_lines"),
-)
-REACH_KEYS = (
-    "kube_api",
-    "prometheus_backend",
-    "internet",
-    "model_direct",
-    "model_via_proxy",
-)
 
 # Directories the image or the run itself provides; never listed as
 # forbidden, whatever the host home is (a host whose $HOME is /root or /tmp).
