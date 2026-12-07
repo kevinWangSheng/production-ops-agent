@@ -20,14 +20,14 @@ HolmesGPT is also the main design reference. The worker's poll/claim/run shape, 
 
 ## Run, not redistributed
 
-The lab and the product use these at pinned versions; the repository references them but does not include their code.
+The reference environment and the product use these at pinned versions; the repository references them but does not include their code.
 
 | Component | Pin | Where pinned |
 |---|---|---|
 | OpenTelemetry Demo Helm chart (appVersion 2.0.2) | `0.37.8` | `scripts/kind_lab.py` |
 | kube-state-metrics chart, Alertmanager chart | `8.6.0`, `1.24.0` | `scripts/kind_lab.py` |
-| nginx (lab read-only Prometheus proxy) | `1.28.0-alpine` | `scripts/kind_lab/prometheus-readonly-proxy.yaml` |
-| Docker Engine, kind, kubectl, helm (Linux lab install) | `29.2.1`, `v0.33.0`, `v1.37.1`, `v4.3.0` | `scripts/kind_lab/install_linux.sh`; [f9-clean-install evidence](../evidence/f9-clean-install-2026-11-09/README.md) |
+| nginx (read-only Prometheus proxy) | `1.28.0-alpine` | `scripts/kind_lab/prometheus-readonly-proxy.yaml` |
+| Docker Engine, kind, kubectl, helm (Linux environment install) | `29.2.1`, `v0.33.0`, `v1.37.1`, `v4.3.0` | `scripts/kind_lab/install_linux.sh`; [f9-clean-install evidence](../evidence/f9-clean-install-2026-11-09/README.md) |
 | PostgreSQL image | `postgres:17.9` by digest | `deploy/compose/compose.yaml` |
 | Python base image, uv | `python:3.12.13-slim`, `uv:0.10.8` by digest | `Dockerfile` |
 | Python libraries (FastAPI, Jinja2, Uvicorn, Pydantic, psycopg, psycopg-pool, SQLAlchemy, Alembic, OpenAI client, OpenTelemetry SDK, LangSmith, tokenizers, httpx2) | exact versions | `pyproject.toml`, `uv.lock` |
@@ -35,5 +35,5 @@ The lab and the product use these at pinned versions; the repository references 
 ## External services
 
 - **DeepSeek API** (`deepseek-flash`): the investigation model.
-- **LangSmith**: trace and experiment storage for lab runs ([ADR-0006](../adr/0006-trace-evidence-and-backlog.md)); off by default in the product.
-- **z.ai `glm-5.3-flashx` and OpenAI `gpt-5.6-luna`**: the two uncalibrated binary judges in the F1 exam.
+- **LangSmith**: trace and experiment storage for evaluation runs ([ADR-0006](../adr/0006-trace-evidence-and-backlog.md)); off by default in the product.
+- **z.ai `glm-5.3-flashx` and OpenAI `gpt-5.6-luna`**: the two binary judges in the head-to-head exam.

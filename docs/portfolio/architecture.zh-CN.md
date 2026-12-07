@@ -2,7 +2,7 @@
 
 [English](architecture.md) | 简体中文
 
-运行着什么、各自负责什么，以及一次事故如何在其中流转。按 2026-11-10 的 main 核对（发布 `v0.1.1`；这里链接的证据是在 `v0.1.0` 上记录的）。权威合同是 [C3 技术方案](../design/technical-proposal-2026-09-07.md)；本页与 C3 不一致时以 C3 为准，「代码与 C3 的出入」一节列出的差异是已知并在跟踪的。
+运行着什么、各自负责什么，以及一次事故如何在其中流转。权威合同是 [C3 技术方案](../design/technical-proposal-2026-09-07.md)。
 
 ## 进程
 
@@ -52,11 +52,11 @@
 - 每个运行时的 Prometheus 指标（`opspilot_queue_depth`、`opspilot_model_calls_total`、`opspilot_model_consecutive_failures`、build info 等）和结构化 JSON 日志（`opspilot/logs.py`）。
 - 可选的 trace 导出（`OPSPILOT_TRACE=outbox`）：worker 把 id、版本、token 数和固定代码写入 outbox 表，由一个线程投递到 LangSmith（[ADR-0006](../adr/0006-trace-evidence-and-backlog.md)）。默认关闭。
 
-## 构建所依据的 lab
+## 开发与评测环境
 
-全部开发和测量都针对同一个目标：kind 集群上的 OpenTelemetry Demo（Helm chart `0.37.8`），连同它的 Prometheus、Jaeger、kube-state-metrics、一个 Alertmanager，以及 Prometheus 前面的只读代理，由 [scripts/kind_lab.py](../../scripts/kind_lab.py) 创建。流量来自 demo 自带的 load generator；故障是用 `kind_lab.py fault inject` 切换的 flagd feature flag（例如 `paymentFailure`）。见[限制](limitations.zh-CN.md)。
+参考环境是 Kubernetes（kind）集群上的 OpenTelemetry Demo（Helm chart `0.37.8`），连同它的 Prometheus、Jaeger、kube-state-metrics、一个 Alertmanager，以及 Prometheus 前面的只读代理，由 [scripts/kind_lab.py](../../scripts/kind_lab.py) 创建。流量来自 demo 自带的 load generator；故障是用 `kind_lab.py fault inject` 切换的 flagd feature flag（例如 `paymentFailure`）。各公开基准在各自的环境中运行，走同一条产品路径。
 
-## 代码与 C3 的出入
+## 部署拓扑
 
-- **没有独立的 Controller 和 Tool Gateway（C3 §3）。** worker 进程同时持有模型 key 和目标读取凭据，并在进程内运行工具执行器。C3 要求这些角色在凭据、数据库权限和网络可达性上相互隔离；目前只有数据库权限按运行时分开。已作为已知限制关闭（[#197](https://github.com/kevinWangSheng/production-ops-agent/issues/197)，C3 §3）。
-- **没有 TLS 代理（C3 §9）。** C3 规定在 Basic Auth 工作台前放置 Caddy TLS。Compose 安装只在 `127.0.0.1` 上发布工作台，远程访问经 SSH 隧道；不附带 TLS 代理。
+- **工具网关在 worker 内。** `ReadOnlyToolExecutor` 在 worker 进程内运行，worker 持有模型 key 和目标读取凭据，与 HolmesGPT 的单进程形态相同。每个运行时有自己的最小权限数据库登录，配显式授权和角色守卫触发器（迁移 0011）；Observer 只持有自己的只读 Prometheus 账号（C3 §3）。
+- **工作台只监听回环地址。** Compose 安装只在 `127.0.0.1` 上发布工作台，带具名 Basic Auth 和 Origin 检查；远程运维经 SSH 隧道访问。

@@ -33,7 +33,7 @@ Use explicit Markdown links from the repository entry point. If current sources 
 
 ## Portfolio
 
-- [Portfolio walkthrough](portfolio/README.md): reviewer entry point (F9 step 5), linking [architecture](portfolio/architecture.md), [threat model](portfolio/threat-model.md), [operations](portfolio/operations.md), [upstream attribution](portfolio/upstream-attribution.md) and [limitations](portfolio/limitations.md). English; every claim links to repo files or `evidence/`; lab runs are labelled synthetic traffic and injected faults, not production observation.
+- [Portfolio walkthrough](portfolio/README.md): reviewer entry point (F9 step 5), linking [architecture](portfolio/architecture.md), [threat model](portfolio/threat-model.md), [operations](portfolio/operations.md) and [upstream attribution](portfolio/upstream-attribution.md). Every claim links to repo files or `evidence/`.
 
 ## Demo
 

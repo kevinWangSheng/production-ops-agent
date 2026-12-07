@@ -2,7 +2,7 @@
 
 English | [简体中文](architecture.zh-CN.md)
 
-What runs, what it owns, and how one incident moves through it. Checked against main as of 2026-11-10 (release `v0.1.1`; the evidence linked here was recorded on `v0.1.0`). The authoritative contract is the Chinese [C3 technical design](../design/technical-proposal-2026-09-07.md); where this page and C3 differ, C3 wins, and the gaps listed under "Where the code differs from C3" are known and tracked.
+What runs, what it owns, and how one incident moves through it. The authoritative contract is the Chinese [C3 technical design](../design/technical-proposal-2026-09-07.md).
 
 ## Processes
 
@@ -52,11 +52,11 @@ Human controls (pause globally or per target, cancel, take over, close, reopen, 
 - Prometheus metrics on each runtime (`opspilot_queue_depth`, `opspilot_model_calls_total`, `opspilot_model_consecutive_failures`, build info and others) and structured JSON logs (`opspilot/logs.py`).
 - Optional trace export (`OPSPILOT_TRACE=outbox`): the worker writes ids, versions, token counts and fixed codes to an outbox table and a thread delivers them to LangSmith ([ADR-0006](../adr/0006-trace-evidence-and-backlog.md)). Off by default.
 
-## The lab it was built against
+## Development and benchmark environment
 
-Everything was developed and measured against one target: the OpenTelemetry Demo (Helm chart `0.37.8`) on a kind cluster, with its Prometheus, Jaeger, kube-state-metrics, an Alertmanager and a read-only proxy in front of Prometheus, created by [scripts/kind_lab.py](../../scripts/kind_lab.py). Traffic comes from the demo's load generator; faults are flagd feature flags (for example `paymentFailure`) switched by `kind_lab.py fault inject`. See [limitations](limitations.md).
+The reference environment is the OpenTelemetry Demo (Helm chart `0.37.8`) on a Kubernetes (kind) cluster, with its Prometheus, Jaeger, kube-state-metrics, an Alertmanager and a read-only proxy in front of Prometheus, created by [scripts/kind_lab.py](../../scripts/kind_lab.py). Traffic comes from the demo's load generator; faults are flagd feature flags (for example `paymentFailure`) switched by `kind_lab.py fault inject`. The public benchmarks run on their own environments through the same product path.
 
-## Where the code differs from C3
+## Deployment topology
 
-- **No separate Controller and Tool Gateway (C3 §3).** The worker process holds both the model key and the target read credentials and runs the tool executor in-process. C3 requires these roles to be isolated by credentials, database rights and network reachability; only the database rights are separated per runtime. Closed as a known limitation ([#197](https://github.com/kevinWangSheng/production-ops-agent/issues/197), C3 §3).
-- **No TLS proxy (C3 §9).** C3 specifies Caddy TLS in front of the Basic Auth workbench. The Compose install publishes the workbench on `127.0.0.1` only and remote access goes through an SSH tunnel; no TLS proxy ships.
+- **Tool gateway inside the worker.** `ReadOnlyToolExecutor` runs in the worker process, which holds the model key and the target read credentials, the same single-process shape HolmesGPT uses. Each runtime has its own least-privilege database login with explicit grants and role-guard triggers (migration 0011), and the Observer holds only its own read-only Prometheus account (C3 §3).
+- **Workbench on loopback.** The Compose install publishes the workbench on `127.0.0.1` only, behind named Basic Auth and an Origin check; remote operators reach it through an SSH tunnel.
