@@ -96,18 +96,26 @@ class RequestSockets:
             self._sockets.append(sock)
 
     @staticmethod
-    def _close(sock: socket.socket) -> None:
+    def _shut(sock: socket.socket) -> None:
         try:
             sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
+    @classmethod
+    def _close(cls, sock: socket.socket) -> None:
+        """Owner thread only: the socket's own thread may close it."""
+        cls._shut(sock)
         sock.close()
 
     def abort(self) -> None:
+        """Wake the request's thread, from any thread: shutdown only (#899).
+        Closing the fd here can lose a blocked recv's wakeup on macOS; the
+        request's thread closes its sockets as its call unwinds."""
         with self._lock:
             self._aborted = True
             for sock in self._sockets:
-                self._close(sock)
+                self._shut(sock)
 
     def connect(
         self, address: tuple[str, int], timeout: Any = None, source_address: Any = None
@@ -127,10 +135,18 @@ class RequestSockets:
                 if source_address:
                     sock.bind(source_address)
                 sock.connect(peer)
-                return sock
             except OSError as error:
                 last = error
                 sock.close()
+                continue
+            # shutdown() cannot stop a connect in progress: a socket that
+            # connected after abort() must not carry a request.
+            with self._lock:
+                aborted = self._aborted
+            if aborted:
+                self._close(sock)
+                raise TimeoutError
+            return sock
         if last is not None:
             raise last
         raise OSError("No addresses")
