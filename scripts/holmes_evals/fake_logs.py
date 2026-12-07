@@ -499,7 +499,9 @@ def start(
         lambda m, p, q, h, b: gateway_handle(store, account, m, p, q, h), gateway_port
     )
     for server in (direct, gateway):
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        ).start()
     return store, [direct, gateway]
 
 

@@ -430,7 +430,9 @@ def _ensure_serving(server: Any, url: str) -> None:
     from tests.holmes_evals_b_support import _answers
 
     if not _answers(url + "/"):
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        ).start()
 
 
 def _free_port() -> int:

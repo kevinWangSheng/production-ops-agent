@@ -28,7 +28,9 @@ REL_QID = "254_elasticsearch_dr_test_log_check"
 def es() -> Iterator[tuple[fake_es.FakeElasticsearch, str]]:
     store = fake_es.FakeElasticsearch(ENGINEER)
     server = fake_es.serve(store, "127.0.0.1", 0)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    )
     thread.start()
     try:
         yield store, f"http://127.0.0.1:{server.server_address[1]}"

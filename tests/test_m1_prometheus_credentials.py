@@ -90,7 +90,9 @@ def prometheus_stub():
             return
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    ).start()
     try:
         yield f"http://127.0.0.1:{server.server_port}", seen
     finally:
@@ -352,7 +354,9 @@ def _engineer_stub():
             return
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    ).start()
     return server, seen
 
 
@@ -473,7 +477,9 @@ def test_engineer_scripts_never_follow_a_redirect_with_the_lab_credential(
             return
 
     origin = HTTPServer(("127.0.0.1", 0), Redirect)
-    threading.Thread(target=origin.serve_forever, daemon=True).start()
+    threading.Thread(
+        target=origin.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+    ).start()
     try:
         url = f"http://127.0.0.1:{origin.server_port}"
         monkeypatch.setattr(otel_demo_observe, "PROM", url)
