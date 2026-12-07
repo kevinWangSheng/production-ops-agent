@@ -26,7 +26,8 @@ HIDDEN = {
     "DB_PASSWORD": "canary-env-81",
     "DB_PASS": "canary-env-82",
     "SMTP_PWD": "canary-env-83",
-    "MAX_TOKENS": "4096",
+    # Not a bare number: digits can occur inside hashes in the evidence (#891).
+    "MAX_TOKENS": "canary-env-86",
 }
 ANNOTATED = "canary-env-84"
 #: Values that must stay visible.
