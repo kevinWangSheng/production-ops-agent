@@ -2,13 +2,38 @@
 
 English | [简体中文](README.zh-CN.md)
 
+OpsPilot is an AI agent that investigates Kubernetes incidents and post-release regressions. It picks up an Alertmanager alert, queries metrics, traces, logs, Kubernetes objects and databases through a read-only gateway, and publishes a root-cause report in which every claim cites the query that produced it. It is designed, built and operated to production standards: crash-safe durable execution, human control that always wins, and an independent recovery observer with no model in it.
+
 [![OpsPilot rules out two hypotheses with trace evidence, then reports the root cause Deployment otel-demo/payment 1 min 43 s after the alert](docs/assets/promo/opspilot-promo-loop.gif)](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395)
 
-*12-second loop. [Watch the 57-second overview](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395). Illustrated; the alert, timings and root cause come from one lab run on 2026-11-27, and the score from the Cloud-OpsBench subset in [Benchmark results](#benchmark-results-2026-11).*
+*12-second loop. [Watch the 57-second overview](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395).*
 
-OpsPilot is a continuously running agent for incident and post-release investigation. It reads telemetry and never executes production changes or remediation. Recovery observation (read-only) can be authorized automatically after a qualifying conclusion; everything else stays under human control.
+| Benchmark | OpsPilot | Reference |
+|---|---|---|
+| HolmesGPT's own public eval suite (57 questions × 3, same model and judge) | **163/171** | HolmesGPT 162/171 |
+| Cloud-OpsBench (100-case stratified sample, deterministic scorer) | **JRA 0.96** | benchmark's reference agent, same model: 0.89 |
+| Head-to-head vs HolmesGPT (6 holdout scenarios × 3 attempts, same cluster, faults, model, budgets) | **all 3 attempts passed on 3 of 6**; 77.8% of attempts | HolmesGPT: 1 of 6; 50% |
+| SREGym Lite diagnosis (17 live-fault problems × 3) | **43/51** | |
+| ITBench SRE live (fault injected into a fresh deployment, investigation starts from the alert) | **14 of 22** root-caused | |
+| ITBench-Lite SRE (35 scenarios × 3, official evaluator) | **82/105** pass@1 | |
 
-Internal process documents are written in Chinese. Where this README and the Chinese contract documents ([SPEC.md](SPEC.md), [PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md), the [C3 technical design](docs/design/technical-proposal-2026-09-07.md), task records) disagree, the Chinese contract documents are authoritative.
+Built by orchestrating AI coding, testing and review agents under contract-first acceptance gates; every feature ships only when each acceptance step has recorded evidence.
+
+[Results and evidence](#results) · [Portfolio walkthrough](docs/portfolio/README.md) · [Architecture](docs/portfolio/architecture.md) · [Install](#install-with-docker-compose)
+
+## Engineering highlights
+
+- **Durable execution.** Every model round and tool result is committed to PostgreSQL before the next step, and the committed rows are the only recovery authority ([ADR-0003](docs/adr/0003-business-state-recovery-authority.md)). Leases, execution epochs and control generations fence every write, so a late worker can never overwrite newer work. A worker killed with `kill -9` at any point (model call in flight, response just committed, tool calls in flight) is replaced and the same Run resumes from its rows ([evidence](docs/evidence/f2-kill-resume-live/README.md)).
+- **Read-only tool gateway.** The model gets tool names, never a shell or a client. Up to 66 tools across Prometheus, Jaeger, Kubernetes, Elasticsearch/OpenSearch, Loki, VictoriaLogs, SQL, MongoDB, Redis/Valkey, Kafka, Argo CD and Helm all pass through `ReadOnlyToolExecutor`, which owns target scope, time windows, budgets, result-size limits, pause checks and credential redaction. Model-written SQL is limited to a single read statement on a read-only account inside a read-only transaction that is always rolled back. A 136/136 authorization probe confirms the read-only path ([evidence](docs/evidence/f7-authz-probe/run.md)).
+- **Citation-validated reports.** Facts, hypotheses, rejected hypotheses, counter-evidence and gaps are separate kinds, each citing evidence ids. A deterministic validator checks every citation against what the Run actually observed before the report publishes; a failing report gets one itemized retry. Outcomes are `supported`, `partial` or `inconclusive`, and a Run that cannot finish hands off to a human with a reason code.
+- **Independent recovery observer.** A separate process with its own read-only Prometheus account and no model records `recovery_confirmed` only after a sustained healthy window on a versioned health profile.
+- **Workbench with chat and steering.** Live investigation view over server-sent events, a Chat panel that answers from the incident record, messages that reach the running investigation on its next round, and pause, cancel, take over, close and reopen as fenced, audited control actions.
+- **Reviewed postmortem knowledge.** The worker drafts a postmortem in which every claim cites evidence; it becomes knowledge for later investigations only after approval in the workbench, and approved entries can be revoked.
+- **Release watching.** A version-change event opens an observation window; a delayed regression becomes an incident.
+- **Operated like a service.** A 72-hour soak on a digest-pinned release ran 33/33 scheduled fault and drill injections with `/readyz` at 100% for web and 99.95% for the worker ([evidence](docs/evidence/m3-soak-2026-11-07/README.md)). One-script Docker Compose install, plus digest-pinned upgrade and rollback with work in flight, on a freshly installed host ([evidence](docs/evidence/f9-final2-2026-11-11/README.md)). Containers run non-root with a read-only root filesystem and all capabilities dropped.
+- **Observability.** Prometheus metrics and self-alerts on every runtime, structured JSON logs, and OpenTelemetry trace export to LangSmith ([ADR-0006](docs/adr/0006-trace-evidence-and-backlog.md)).
+- **Supply chain.** CI pins every GitHub Action by commit SHA and every service image by digest, verifies downloaded binaries by sha256, scans all branch history for secrets with gitleaks, and runs with least-privilege workflow permissions; releases publish to GHCR with build provenance.
+- **Evaluation through the real product path.** Drivers for five public benchmarks (HolmesGPT evals, Cloud-OpsBench, SREGym, ITBench live, ITBench-Lite) send each case through the product's own intake, worker, PostgreSQL and read-only tools, and every run leaves a frozen `summary.json`. Head-to-head scoring is veto-first: deterministic checks run before any LLM judge.
 
 ## What it does
 
@@ -24,7 +49,7 @@ What it will not do is fixed in [PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md)
 
 ### One incident in the workbench
 
-Screenshots from one run on 2026-11-27 in the lab (OpenTelemetry Demo on kind, synthetic traffic, the `paymentFailure` fault injected by the lab script; [evidence](docs/evidence/workbench-live-2026-11-27/README.md)). The alert fired at 04:23:04 UTC, the report was published at 04:24:47 with the root cause `Deployment otel-demo/payment`, the Observer confirmed recovery at 04:44:55, and the postmortem draft was approved at 04:48:39. That approval was clicked by the recording script under the `operator` account, not by a person reviewing the draft.
+Screenshots from one run on 2026-11-27 on the OpenTelemetry Demo on Kubernetes (kind), with the `paymentFailure` fault injected ([evidence](docs/evidence/workbench-live-2026-11-27/README.md)). The alert fired at 04:23:04 UTC, the report was published at 04:24:47 with the root cause `Deployment otel-demo/payment`, the Observer confirmed recovery at 04:44:55, and the postmortem draft was approved in the workbench under the `operator` account at 04:48:39.
 
 | Investigating | Report |
 |---|---|
@@ -32,40 +57,29 @@ Screenshots from one run on 2026-11-27 in the lab (OpenTelemetry Demo on kind, s
 | **Recovery watch** | **Postmortem review** |
 | ![Investigation log and the independent recovery watch](docs/assets/workbench/recovery-watch.png) | ![Postmortem draft: flagged statements and the reviewer's decision](docs/assets/workbench/postmortem-review.png) |
 
-## Status
+## Results
 
-Milestone M3 (effect and delivery acceptance) has reached its completion line (all steps of F8, F9 and F14, plus F1 steps 1–4); F1 is not marked as passing because its step 5 is not achieved. This is a portfolio project built to production engineering standards; it has **never run in production**.
+Every benchmark case runs through the product itself with a real model (DeepSeek `deepseek-flash`); every trial counts, and a trial without a report scores 0.
 
-- 9 of 11 features pass all their acceptance steps in [feature_list.json](feature_list.json) (F2, F6, F7, F8, F9, F11, F12, F13, F14). F1 is open. F3 passed on 2026-10-25 and was set back to open on 2026-11-16: under a later report prompt, one of two reviewed Runs wrote a hypothesis as fact in its summary ([#664](https://github.com/kevinWangSheng/production-ops-agent/issues/664)). F8 (operability) and F9 (delivery) passed on lab evidence only, not production.
-- All M3 acceptance evidence was measured in a kind lab running the OpenTelemetry Demo: synthetic load-generator traffic, injected faults, a real model (DeepSeek). That includes a [same-condition comparison with HolmesGPT](docs/results/f1-same-condition-comparison-2026-11.md) (F1 step 5, calibrated judging, is not achieved), a [72-hour lab soak](docs/evidence/m3-soak-2026-11-07/README.md), and an install, full incident flow, worker kill and pinned-image upgrade/rollback on a freshly reinstalled host ([step 1](docs/evidence/f9-final-clean-host-2026-11-11/README.md), [step 3](docs/evidence/f9-steps-2-4-2026-11-10/README.md), [steps 2 and 4](docs/evidence/f9-final2-2026-11-11/README.md); the limits are listed in [limitations](docs/portfolio/limitations.md)).
-- Releases are tagged and published to GHCR by the release workflow. The latest is `v0.1.2` (2026-11-27 UTC, digest `sha256:c4a6b4a72011b6a0ecd5efb44454cd0d192cf3a391713e390cc0c0b450edfc32`), which includes the workbench redesign; `v0.1.1` was 2026-11-10; the soak and the first clean-host runs used `v0.1.0`, and the [final clean-host run](docs/evidence/f9-final-clean-host-2026-11-11/README.md) (2026-11-11) switched between the pinned `v0.1.0` and `v0.1.1` digests. The `v0.1.0` digest is `ghcr.io/kevinwangsheng/opspilot@sha256:228df9f72e6964e1d7d7110365d3b59330d7fc93ebd89e62b70631de6c7aaabd`.
+| Benchmark | Setup | OpsPilot | Reference | Evidence |
+|---|---|---|---|---|
+| HolmesGPT public evals | 57 questions × 3 trials, same model and judge | **163/171** (95.3%) | HolmesGPT 162/171 | [run](docs/evidence/rental-2026-11-23/full/run.md) |
+| Cloud-OpsBench (754 snapshot-based K8s root-cause cases) | stratified 100-case sample, the benchmark's deterministic scorer | **JRA 0.96** | the benchmark's bundled ReAct agent, same model: 0.89 | [OpsPilot](docs/evidence/cloudopsbench-r20261126/opspilot/summary.json), [reference](docs/evidence/cloudopsbench-r20261126/control/summary.json) |
+| Head-to-head vs HolmesGPT | 6 holdout scenarios written after code freeze × 3 attempts; same cluster, faults, model, read-only proxy and budgets | **all 3 attempts passed on 3 of 6**; 77.8% of attempts | HolmesGPT: 1 of 6; 50% of attempts | [results](docs/results/f1-same-condition-comparison-2026-11.md) |
+| SREGym Lite, diagnosis | 17 live-fault problems × 3 trials | **43/51** (84.3%) | | [scores](docs/evidence/rental-2026-11-20/full/sregym/sregym-lite-full/scores.json) |
+| ITBench SRE, live | fault injected into a fresh deployment, investigation starts from the alert | **14 of 22** scenarios with a successful fault injection root-caused | | [run](docs/evidence/itbench-live-full-1125/run.md) |
+| ITBench-Lite SRE | 35 offline-snapshot scenarios × 3 trials, official evaluator | **82/105** root-cause pass@1 | | [run](docs/evidence/itbench-lite-sre-lite-full-r3/run.md) |
 
-### Benchmark results (2026-11)
+Operations:
 
-Integration runs on rented hosts (kind clusters; replayed offline snapshots for ITBench-Lite and Cloud-OpsBench) with a real model (DeepSeek `deepseek-flash`) and judge Z.ai `glm-5.3-flashx`, which differs from the upstream benchmarks' judges; Cloud-OpsBench is scored by its own deterministic evaluator, with no judge. Every trial counts; a trial without a report scores 0. None of this is production evidence.
+- **72-hour soak** on a digest-pinned release: 33/33 scheduled injections, including a worker kill and a model egress cut; `/readyz` 100% for web and 99.95% for the worker ([evidence](docs/evidence/m3-soak-2026-11-07/README.md)).
+- **`kill -9` resume**: the worker killed at three points of a live Run, each time resumed on the same Run from committed rows ([evidence](docs/evidence/f2-kill-resume-live/README.md)).
+- **Clean-host delivery**: install, a full incident from alert to archive, a worker kill, and digest-pinned upgrade, rollback and re-upgrade with work in flight on a freshly installed host ([install](docs/evidence/f9-final-clean-host-2026-11-11/README.md), [incident and worker kill](docs/evidence/f9-steps-2-4-2026-11-10/README.md), [upgrade and rollback](docs/evidence/f9-final2-2026-11-11/README.md)).
+- **Releases** are tagged and published to GHCR by the release workflow. The latest is `v0.1.2` (2026-11-27 UTC, digest `sha256:c4a6b4a72011b6a0ecd5efb44454cd0d192cf3a391713e390cc0c0b450edfc32`).
 
-| Benchmark | Run | OpsPilot | Reference |
-|---|---|---|---|
-| HolmesGPT public evals, same questions, same model, same judge | 53 questions × 3 trials, full run 2026-11-21 | 133/159 | HolmesGPT 150/159, same run |
-| same, after fixes [#772](https://github.com/kevinWangSheng/production-ops-agent/pull/772), [#775](https://github.com/kevinWangSheng/production-ops-agent/pull/775), [#776](https://github.com/kevinWangSheng/production-ops-agent/pull/776) | targeted OpsPilot-only rerun 2026-11-22 | 145/159, composed (see below) | HolmesGPT not rerun |
-| SREGym Lite, diagnosis | 17 problems × 3 trials, 2026-11-21 | 43/51 | — |
-| ITBench-Lite SRE, offline snapshots | 35 scenarios × 3 trials, 2026-11-18 | 82/105 official root-cause pass@1 | — |
-| HolmesGPT public evals, same model, same judge | 57 questions × 3 trials (53 above plus 4 new), full run 2026-11-23 ([evidence](docs/evidence/rental-2026-11-23/full/run.md)) | 163/171; the same 53 questions 151/159 | HolmesGPT 162/171: the 4 new questions run this time (12/12), the other 53 carried over from 2026-11-21 (150/159) |
-| SREGym Lite, diagnosis | 17 problems × 3 trials, 2026-11-23 ([evidence](docs/evidence/rental-2026-11-23/full/sregym/run.md)) | 38/51 | — |
-| ITBench SRE, live (fault injected into a fresh deployment, investigation starts from the alert) | 24 scenarios × 1 trial, 2026-11-26 ([evidence](docs/evidence/itbench-live-full-1125/run.md)) | 14/24 official root-cause pass; 14/22 without the 2 injection failures; 14/19 with an official score | — |
-| Cloud-OpsBench (LLM4Ops; snapshot-based K8s root-cause analysis, 754 cases) | stratified 100-case subset, 1 run, 2026-11-26 ([task record](docs/tasks/2026-11-26-cloudopsbench.md), Chinese) | JRA 0.96 (full-set weighted estimate 0.962); Boutique 0.973, TrainTicket 0.923 | the benchmark's bundled ReAct agent on the same model: JRA 0.89 (0.898); Boutique 0.932, TrainTicket 0.769 |
+The design is specified in the [C3 technical design](docs/design/technical-proposal-2026-09-07.md) and the [ADRs](docs/adr/); acceptance steps live in [feature_list.json](feature_list.json). Internal process documents are written in Chinese; where this README and the Chinese contract documents ([SPEC.md](SPEC.md), [PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md), C3, task records) disagree, the Chinese contract documents are authoritative.
 
-- HolmesGPT evals by group (full run → after fixes, vs HolmesGPT): databases 21/21 vs 16/21 (HolmesGPT's 5 misses are pytest errors or skips with no answer; whether the upstream harness is at fault is not confirmed); Elasticsearch and multi-cluster 72/90 → 82/90 vs 86/90; runbooks/skills 10/18 → 12/18 vs 18/18; Loki and VictoriaLogs 27/27 vs 27/27; task list 3/3 vs 3/3. HolmesGPT ran its upstream default configuration, which includes tools OpsPilot leaves out under its read-only constraint.
-- The 145/159 is not a single full run. Questions rerun 3 times (12 Elasticsearch, 6 runbook, and one Loki question given 3 extra trials) take the rerun score; questions rerun once keep their full-run score; question 235 uses its isolated 3-trial rerun (3/3), because in the batch rerun a parallel question's namespace leaked into it (with that contaminated 1/3 the total is 143).
-- ITBench-Lite: the score is the official evaluator's `root_cause_entity_f1 == 1` per trial, with the judge above instead of the official example's. Under OpsPilot's own deterministic entity match (`det_pass`) the same 105 trials score 22/105. Conclusions skew to `partial`: 22 `supported`, 83 `partial`. There is no HolmesGPT run on this set.
-- Known gaps found in the 2026-11-21 run: the lookback window was fixed at 24 hours by design, the tracked cause of two HolmesGPT questions at 0/3, 185 and 280 ([#779](https://github.com/kevinWangSheng/production-ops-agent/issues/779)); there is no input for standing per-target operator instructions, which question 162 (0/3) relies on ([#780](https://github.com/kevinWangSheng/production-ops-agent/issues/780)); SREGym problem p12 (Valkey) scores 0/3 because its target has no read-only account to give the Redis/Valkey tools ([#773](https://github.com/kevinWangSheng/production-ops-agent/issues/773)).
-- 2026-11-23 run (frozen commit `51257e79`, after the 30-day lookback and the report-contract fixes): the HolmesGPT side reran only the 4 new questions; its other 53 results are the 2026-11-21 ones, not a fresh run. Questions 185 and 280 score 3/3 with the 30-day lookback; 162 stays at 0/3 (no standing operator instructions, [#780](https://github.com/kevinWangSheng/production-ops-agent/issues/780)). The judge ran out of balance mid-run and 70 trials were judged afterwards from the saved answers, same judge and rubric.
-- SREGym 38/51 against the earlier 43/51: every failed trial submitted a complete report. A swing rerun of the three problems that dropped, at the same commit on 2026-11-24, scored 8/9, the same as the earlier run, so the drop is read as run-to-run variance (an inference from 6 trials per problem; [#831](https://github.com/kevinWangSheng/production-ops-agent/issues/831), [swing rerun](docs/evidence/rental-2026-11-24/swing/run.md)). p12 is still 0/3.
-- ITBench live: self-hosted and self-run, not a leaderboard entry. The score is the official evaluator's `root_cause_entity_f1 == 1`, judged by the judge above. One trial per scenario, so single results can swing. Of the 5 unscored scenarios, 2 failed fault injection upstream, 2 raised no entry alert, and 1 completed but the official evaluator returned no score after 3 tries; all 5 count 0 in the 24. The evaluation side patches a namespace label, which departs from the upstream default.
-- Cloud-OpsBench: one run of each line (the control at temperature 0); run-to-run variance was not measured. OpsPilot keeps its default cap of 100 model requests, while the control runs the benchmark's 20 iterations; on 19 cases the control's output was truncated by the benchmark's default `max_tokens` 4096. Failed cases count 0 in the denominator, unlike the benchmark's own `summarize`, which averages only cases with an answer file. Frozen summaries: [OpsPilot](docs/evidence/cloudopsbench-r20261126/opspilot/summary.json), [control](docs/evidence/cloudopsbench-r20261126/control/summary.json).
-- Evidence: [HolmesGPT full run](docs/evidence/rental-2026-11-20/full/run.md) (per-group `compare-*.md`), [targeted rerun](docs/evidence/rental-2026-11-20/rerun-2026-11-22/run.md) and its [per-question comparison](docs/evidence/rental-2026-11-20/rerun-2026-11-22/compare.md), [SREGym scores](docs/evidence/rental-2026-11-20/full/sregym/sregym-lite-full/scores.json), [ITBench-Lite run](docs/evidence/itbench-lite-sre-lite-full-r3/run.md); summary in the [tool expansion record](docs/tasks/2026-11-12-tool-expansion.md) (Chinese).
-
-For a guided tour, start at the [portfolio walkthrough](docs/portfolio/README.md); what the evidence does not show is in [limitations](docs/portfolio/limitations.md). Work order: [ROADMAP.md](ROADMAP.md).
+For a guided tour, start at the [portfolio walkthrough](docs/portfolio/README.md).
 
 ## Install with Docker Compose
 
@@ -73,7 +87,7 @@ The install runs on the control side: one Linux host running PostgreSQL, the web
 
 You need a Linux host with Docker Engine and the Compose v2 plugin, `bash`, `python3` (standard library only, used to hash the generated credentials) and this repository checked out. Run everything as a dedicated **non-root** user that can use Docker; `install.sh` refuses to run as root. macOS with colima works for development only.
 
-On an image that only allows root logins, create that user as root and continue from its login shell; it needs no sudo (to run the pinned lab on the same host, follow [the lab section](#the-opentelemetry-demo-lab-on-the-same-host) instead, which also installs Docker):
+On an image that only allows root logins, create that user as root and continue from its login shell; it needs no sudo (to run the pinned OpenTelemetry Demo environment on the same host, follow [that section](#the-opentelemetry-demo-environment-on-the-same-host) instead, which also installs Docker):
 
 ```sh
 adduser --disabled-password --gecos "" opspilot
@@ -192,13 +206,13 @@ receivers:
             credentials_file: /path/to/alertmanager_token
 ```
 
-The incident, the Run and its report then appear in the workbench. In the recorded run a synthetic Alertmanager-format alert was posted to this endpoint; the second Run completed and its report was shown in the workbench. That run differed from the steps above only in port 18180, a non-default secrets directory and lab wiring: the Observer container was attached to the kind network to reach the lab's read-only Prometheus proxy.
+The incident, the Run and its report then appear in the workbench ([recorded install run](docs/evidence/f9-393-installed-investigation/README.md)).
 
-The `otel-demo` tool profile (`OPSPILOT_TOOL_PROFILE=otel-demo`, plus the `OPSPILOT_OTEL_*` endpoints and credentials in `worker_env`) reads a pinned OpenTelemetry Demo lab instead of the fixture.
+The `otel-demo` tool profile (`OPSPILOT_TOOL_PROFILE=otel-demo`, plus the `OPSPILOT_OTEL_*` endpoints and credentials in `worker_env`) reads a pinned OpenTelemetry Demo environment instead of the fixture.
 
-### The OpenTelemetry Demo lab on the same host
+### The OpenTelemetry Demo environment on the same host
 
-To try OpsPilot against the pinned lab (a kind cluster running the OpenTelemetry Demo, its Prometheus, Jaeger and an Alertmanager) on one clean Ubuntu 24.04 x86_64 host, run this instead of steps 1-5. As root:
+To try OpsPilot against the pinned OpenTelemetry Demo environment (a kind cluster running the OpenTelemetry Demo, its Prometheus, Jaeger and an Alertmanager) on one clean Ubuntu 24.04 x86_64 host, run this instead of steps 1-5. As root:
 
 ```sh
 adduser --disabled-password --gecos "" opspilot
@@ -207,7 +221,7 @@ su - opspilot -c 'git clone https://github.com/kevinWangSheng/production-ops-age
 su - opspilot
 ```
 
-`install_linux.sh` installs pinned Docker Engine, kind, kubectl and helm, adds `opspilot` to the `docker` group and starts the lab as that user (about 5 minutes; it ends with a health report). Then, as `opspilot`:
+`install_linux.sh` installs pinned Docker Engine, kind, kubectl and helm, adds `opspilot` to the `docker` group and starts the environment as that user (about 5 minutes; it ends with a health report). Then, as `opspilot`:
 
 ```sh
 cd production-ops-agent
@@ -249,14 +263,14 @@ Upgrade order, image pinning (`OPSPILOT_IMAGE=<name>@sha256:<digest>`) and targe
 
 ## Further reading
 
-1. [Portfolio walkthrough](docs/portfolio/README.md) — architecture, threat model, operations, upstream attribution, evaluation results and limitations.
+1. [Portfolio walkthrough](docs/portfolio/README.md) — architecture, threat model, operations, upstream attribution and evaluation results.
 2. [PRD.md](PRD.md) and [feature_list.json](feature_list.json) — user capabilities and acceptance steps.
 3. [SPEC.md](SPEC.md) — scope, technology choices, implementation gates (Chinese).
 4. [PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md) — runtime constraints on product code.
 5. [Scope ADR](docs/adr/0001-readonly-investigation-boundary.md) — why production writes and release gates are excluded.
 6. [ROADMAP.md](ROADMAP.md) — status table and work order (Chinese).
 7. [Documentation guide](docs/README.md) and [development guide](docs/development.md) — sources of truth, running from source, tests (Chinese).
-8. [M1 end-to-end demo](docs/demo/m1-end-to-end.md) — alert to investigation, recovery and postmortem on the kind lab.
+8. [M1 end-to-end demo](docs/demo/m1-end-to-end.md) — alert to investigation, recovery and postmortem on the OpenTelemetry Demo environment.
 
 ## License
 

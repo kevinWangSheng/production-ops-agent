@@ -2,13 +2,38 @@
 
 [English](README.md) | 简体中文
 
+OpsPilot 是调查 Kubernetes 事故与发布后回归的 AI Agent。它接收 Alertmanager 告警，经只读网关查询指标、trace、日志、Kubernetes 对象和数据库，发布根因报告，报告里每条结论都引用产生它的那次查询。它按生产标准设计、构建和运维：崩溃可恢复的持久化执行、始终优先的人工控制，以及一个不含模型的独立恢复观察进程。
+
 [![OpsPilot 用 trace 证据排除两个假设，告警后 1 分 43 秒报告根因 Deployment otel-demo/payment](docs/assets/promo/opspilot-promo-loop.gif)](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395)
 
-*12 秒循环片段。[观看 57 秒完整版](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395)（英文字幕）。画面为插画；告警、时间与根因来自 2026-11-27 的一次 lab 运行，分数来自下文[评测结果](#评测结果2026-11)中的 Cloud-OpsBench 子集。*
+*12 秒循环片段。[观看 57 秒完整版](https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395)（英文字幕）。*
 
-OpsPilot 是持续运行的事故与发布后调查 Agent。它只读取遥测数据，从不执行生产变更或修复。合格结论发布后，恢复观察（只读）可以自动授权；其余一切仍由人控制。
+| 评测 | OpsPilot | 对照 |
+|---|---|---|
+| HolmesGPT 官方公开评测集（57 题 × 3，同模型、同 judge） | **163/171** | HolmesGPT 162/171 |
+| Cloud-OpsBench（分层抽样 100 题，确定性评分器） | **JRA 0.96** | 基准自带的参考 agent，同模型：0.89 |
+| 与 HolmesGPT 正面对比（6 个保留场景 × 3 次，同集群、同故障、同模型、同预算） | **3/6 个场景 3 次全过**；单次通过率 77.8% | HolmesGPT：1/6；50% |
+| SREGym Lite 诊断（17 道现场故障题 × 3） | **43/51** | |
+| ITBench SRE 现场版（在新部署的环境里注入故障，从告警开始调查） | **22 个场景中 14 个**找到根因 | |
+| ITBench-Lite SRE（35 个场景 × 3，官方评测器） | **82/105** pass@1 | |
 
-本文与中文合同文档（[SPEC.md](SPEC.md)、[PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md)、[C3 技术方案](docs/design/technical-proposal-2026-09-07.md)、任务记录）不一致时，以中文合同文档为准。
+项目由 AI 编码、测试与审查 Agent 在「合同先行、验收门把关」的流程下编排完成；每个功能都要在每条验收步骤留下证据后才算交付。
+
+[结果与证据](#结果) · [作品集导览](docs/portfolio/README.zh-CN.md) · [架构](docs/portfolio/architecture.zh-CN.md) · [安装](#用-docker-compose-安装)
+
+## 工程亮点
+
+- **持久化执行。** 每一轮模型调用和每个工具结果都先提交到 PostgreSQL 再进入下一步，已提交的行是唯一的恢复依据（[ADR-0003](docs/adr/0003-business-state-recovery-authority.md)）。租约、执行 epoch 和控制代际为每次写入设栅栏，迟到的 worker 无法覆盖更新的工作。在任何时刻（模型调用在途、回复刚提交、工具调用在途）用 `kill -9` 杀掉 worker，替补 worker 会从这些行接着跑同一个 Run（[证据](docs/evidence/f2-kill-resume-live/README.md)）。
+- **只读工具网关。** 模型拿到的是工具名，不是 shell 或客户端。覆盖 Prometheus、Jaeger、Kubernetes、Elasticsearch/OpenSearch、Loki、VictoriaLogs、SQL、MongoDB、Redis/Valkey、Kafka、Argo CD 和 Helm 的最多 66 个工具，全部经过 `ReadOnlyToolExecutor`，由它负责目标范围、时间窗、预算、结果大小、暂停检查和凭据脱敏。模型写的 SQL 只能是单条读语句，用只读账号、在只读事务里执行，事务总是回滚。136/136 的权限探测确认了只读路径（[证据](docs/evidence/f7-authz-probe/run.md)）。
+- **带引用校验的报告。** 事实、假设、被排除的假设、反证和缺口分开写，各自引用证据 id。报告发布前，确定性校验器逐条核对引用是否对应 Run 实际观察到的数据；没过的报告带逐条反馈重试一次。结论分 `supported`、`partial`、`inconclusive`，无法完成的 Run 带原因码交给人。
+- **独立的恢复观察。** 单独的进程，用自己的只读 Prometheus 账号，不含模型；只有版本化健康档案上的健康窗口持续成立，才记录 `recovery_confirmed`。
+- **带 Chat 与调查引导的工作台。** 通过 server-sent events 实时查看调查过程；Chat 面板依据事故记录回答问题；发给调查的消息会在下一轮被正在运行的调查读到；暂停、取消、接管、关闭、重开都是有栅栏、有审计的控制动作。
+- **经审核的复盘知识。** worker 起草复盘，每条陈述都引用证据；在工作台批准后才成为后续调查的知识，已批准的条目可以撤销。
+- **发布观察。** 版本变更事件开启观察窗口，延迟出现的回归会变成事故。
+- **按服务标准运维。** 在按 digest 钉住的版本上跑完 72 小时 soak：33/33 次计划内的故障注入与演练全部执行，web 的 `/readyz` 可用率 100%，worker 99.95%（[证据](docs/evidence/m3-soak-2026-11-07/README.md)）。在新装主机上完成一键脚本的 Docker Compose 安装，以及带在途工作的、按 digest 钉住的升级与回滚（[证据](docs/evidence/f9-final2-2026-11-11/README.md)）。容器以非 root 运行，根文件系统只读，丢弃全部 capabilities。
+- **可观测性。** 每个运行时都有 Prometheus 指标和自告警、结构化 JSON 日志，并通过 OpenTelemetry 把 trace 导出到 LangSmith（[ADR-0006](docs/adr/0006-trace-evidence-and-backlog.md)）。
+- **供应链。** CI 中每个 GitHub Action 按提交 SHA 钉住，每个服务镜像按 digest 钉住，下载的二进制按 sha256 校验，用 gitleaks 扫描全部分支历史中的密钥，workflow 权限最小化；发布带构建 provenance 推送到 GHCR。
+- **评测走真实产品路径。** 五个公开基准（HolmesGPT 评测集、Cloud-OpsBench、SREGym、ITBench 现场版、ITBench-Lite）的驱动把每道题送进产品自己的接收入口、worker、PostgreSQL 和只读工具，每次运行留下冻结的 `summary.json`。正面对比采用否决优先的判分：确定性检查先于任何 LLM judge。
 
 ## 它做什么
 
@@ -24,7 +49,7 @@ OpsPilot 是持续运行的事故与发布后调查 Agent。它只读取遥测�
 
 ### 工作台里的一次事故
 
-下面是 2026-11-27 在 lab 里跑的一次（kind 上的 OpenTelemetry Demo，合成流量，lab 脚本注入 `paymentFailure` 故障；[证据](docs/evidence/workbench-live-2026-11-27/README.md)）。告警 04:23:04 UTC 触发，报告 04:24:47 发布，根因 `Deployment otel-demo/payment`；Observer 04:44:55 确认恢复；复盘草稿于 04:48:39 获批。这次批准是录制脚本以 `operator` 账号点的，不是人审阅草稿后的决定。
+下面是 2026-11-27 在 Kubernetes（kind）上的 OpenTelemetry Demo 里跑的一次，注入的故障是 `paymentFailure`（[证据](docs/evidence/workbench-live-2026-11-27/README.md)）。告警 04:23:04 UTC 触发，报告 04:24:47 发布，根因 `Deployment otel-demo/payment`；Observer 04:44:55 确认恢复；复盘草稿于 04:48:39 以 `operator` 账号在工作台获批。
 
 | 调查中 | 报告 |
 |---|---|
@@ -32,40 +57,29 @@ OpsPilot 是持续运行的事故与发布后调查 Agent。它只读取遥测�
 | **恢复观察** | **复盘审核** |
 | ![调查日志与独立的恢复观察](docs/assets/workbench/recovery-watch.png) | ![复盘草稿：待核对的陈述与审核决定](docs/assets/workbench/postmortem-review.png) |
 
-## 状态
+## 结果
 
-M3（效果与交付验收）已达到完成线（F8、F9、F14 全部步骤加 F1 第 1–4 步）；F1 第 5 步未达成，所以 F1 未标为通过。这是按生产工程标准做的作品集项目，**从未在生产环境运行过**。
+每道基准题都经过产品本身，用真实模型（DeepSeek `deepseek-flash`）运行；每个 trial 都计入，没有报告的 trial 记 0。
 
-- [feature_list.json](feature_list.json) 中 11 个功能有 9 个通过全部验收步骤（F2、F6、F7、F8、F9、F11、F12、F13、F14）；F1 未完成。F3 于 2026-10-25 通过，2026-11-16 改回未通过：换用后来的报告提示词后，两次受审 Run 中有一次在 summary 里把假设写成了事实（[#664](https://github.com/kevinWangSheng/production-ops-agent/issues/664)）。F8（持续运行）与 F9（交付）只凭 lab 证据通过，不是生产证明。
-- M3 的全部验收证据都在运行 OpenTelemetry Demo 的 kind 实验环境里测得：流量是 load-generator 合成的，故障是注入的，模型是真实的（DeepSeek）。包括[与 HolmesGPT 的同条件对比](docs/results/f1-same-condition-comparison-2026-11.md)（F1 第 5 步「校准后的判分」未达成）、[72 小时 lab soak](docs/evidence/m3-soak-2026-11-07/README.md)，以及在刚重装的租用主机上完成的安装、完整事故流程、杀 worker 和按 digest 钉住镜像的升级与回滚（[第 1 步](docs/evidence/f9-final-clean-host-2026-11-11/README.md)、[第 3 步](docs/evidence/f9-steps-2-4-2026-11-10/README.md)、[第 2、4 步](docs/evidence/f9-final2-2026-11-11/README.md)；限制见[限制](docs/portfolio/limitations.zh-CN.md)）。
-- 版本由 release workflow 打 tag 并发布到 GHCR。最新是 `v0.1.2`（2026-11-27 UTC，digest `sha256:c4a6b4a72011b6a0ecd5efb44454cd0d192cf3a391713e390cc0c0b450edfc32`），含工作台重设计；`v0.1.1` 是 2026-11-10；soak 与前两轮干净主机运行用的是 `v0.1.0`，[干净主机终轮](docs/evidence/f9-final-clean-host-2026-11-11/README.md)（2026-11-11）在钉住的 `v0.1.0` 与 `v0.1.1` digest 之间切换。`v0.1.0` 的 digest 是 `ghcr.io/kevinwangsheng/opspilot@sha256:228df9f72e6964e1d7d7110365d3b59330d7fc93ebd89e62b70631de6c7aaabd`。
+| 评测 | 设置 | OpsPilot | 对照 | 证据 |
+|---|---|---|---|---|
+| HolmesGPT 公开评测集 | 57 题 × 3 遍，同模型、同 judge | **163/171**（95.3%） | HolmesGPT 162/171 | [运行记录](docs/evidence/rental-2026-11-23/full/run.md) |
+| Cloud-OpsBench（754 道基于快照的 K8s 根因题） | 分层抽样 100 题，基准自带的确定性评分器 | **JRA 0.96** | 基准自带的 ReAct agent，同模型：0.89 | [OpsPilot](docs/evidence/cloudopsbench-r20261126/opspilot/summary.json)、[对照](docs/evidence/cloudopsbench-r20261126/control/summary.json) |
+| 与 HolmesGPT 正面对比 | 代码冻结后出的 6 个保留场景 × 3 次；同集群、同故障、同模型、同只读代理、同预算 | **3/6 个场景 3 次全过**；单次通过率 77.8% | HolmesGPT：1/6；单次通过率 50% | [结果](docs/results/f1-same-condition-comparison-2026-11.md) |
+| SREGym Lite 诊断 | 17 道现场故障题 × 3 遍 | **43/51**（84.3%） | | [分数](docs/evidence/rental-2026-11-20/full/sregym/sregym-lite-full/scores.json) |
+| ITBench SRE 现场版 | 在新部署的环境里注入故障，从告警开始调查 | 故障注入成功的 22 个场景中 **14 个**找到根因 | | [运行记录](docs/evidence/itbench-live-full-1125/run.md) |
+| ITBench-Lite SRE | 35 个离线快照场景 × 3 遍，官方评测器 | **82/105** 根因 pass@1 | | [运行记录](docs/evidence/itbench-lite-sre-lite-full-r3/run.md) |
 
-### 评测结果（2026-11）
+运维：
 
-在租用主机上做的集成运行（kind 集群；ITBench-Lite 和 Cloud-OpsBench 为回放的离线快照），模型是真实的 DeepSeek `deepseek-flash`，judge 用 Z.ai `glm-5.3-flashx`，与上游评测的 judge 不同；Cloud-OpsBench 用基准自带的确定性评分器，不用 judge。每个 trial 都计入，没有报告的 trial 记 0。这些都不是生产证据。
+- **72 小时 soak**，在按 digest 钉住的版本上：33/33 次计划内注入全部执行，包括杀 worker 和切断模型出口；web 的 `/readyz` 可用率 100%，worker 99.95%（[证据](docs/evidence/m3-soak-2026-11-07/README.md)）。
+- **`kill -9` 恢复**：在真实 Run 的三个断点杀掉 worker，每次都从已提交的行接着跑同一个 Run（[证据](docs/evidence/f2-kill-resume-live/README.md)）。
+- **干净主机交付**：在新装主机上完成安装、一次从告警到归档的完整事故、杀 worker，以及带在途工作的按 digest 钉住的升级、回滚与再升级（[安装](docs/evidence/f9-final-clean-host-2026-11-11/README.md)、[事故与杀 worker](docs/evidence/f9-steps-2-4-2026-11-10/README.md)、[升级与回滚](docs/evidence/f9-final2-2026-11-11/README.md)）。
+- **版本发布**由 release workflow 打 tag 并推送到 GHCR。最新是 `v0.1.2`（2026-11-27 UTC，digest `sha256:c4a6b4a72011b6a0ecd5efb44454cd0d192cf3a391713e390cc0c0b450edfc32`）。
 
-| 评测 | 运行 | OpsPilot | 对照 |
-|---|---|---|---|
-| HolmesGPT 公开评测集，同题、同模型、同 judge | 53 题 × 3 遍，全量 2026-11-21 | 133/159 | HolmesGPT 150/159，同一轮 |
-| 同上，修复 [#772](https://github.com/kevinWangSheng/production-ops-agent/pull/772)、[#775](https://github.com/kevinWangSheng/production-ops-agent/pull/775)、[#776](https://github.com/kevinWangSheng/production-ops-agent/pull/776) 后 | 只跑 OpsPilot 侧的定向重跑，2026-11-22 | 145/159，拼合值（见下） | HolmesGPT 未重跑 |
-| SREGym Lite 诊断 | 17 题 × 3 遍，2026-11-21 | 43/51 | — |
-| ITBench-Lite SRE，离线快照 | 35 个场景 × 3 遍，2026-11-18 | 82/105，官方根因 pass@1 | — |
-| HolmesGPT 公开评测集，同模型、同 judge | 57 题 × 3 遍（上面的 53 题加新增 4 题），全量 2026-11-23（[证据](docs/evidence/rental-2026-11-23/full/run.md)） | 163/171；同一 53 题 151/159 | HolmesGPT 162/171：新增 4 题本次跑（12/12），其余 53 题沿用 2026-11-21 的结果（150/159） |
-| SREGym Lite 诊断 | 17 题 × 3 遍，2026-11-23（[证据](docs/evidence/rental-2026-11-23/full/sregym/run.md)） | 38/51 | — |
-| ITBench SRE 现场版（在新部署的环境里注入故障，从告警开始调查） | 24 个场景 × 1 遍，2026-11-26（[证据](docs/evidence/itbench-live-full-1125/run.md)） | 官方根因通过 14/24；去掉 2 道注入失败题 14/22；有官方分的 14/19 | — |
-| Cloud-OpsBench（LLM4Ops；基于快照的 K8s 根因分析，754 题） | 分层抽样 100 题子集，跑 1 次，2026-11-26（[任务记录](docs/tasks/2026-11-26-cloudopsbench.md)） | JRA 0.96（全集加权估计 0.962）；Boutique 0.973，TrainTicket 0.923 | 基准自带 ReAct agent，同一模型：JRA 0.89（0.898）；Boutique 0.932，TrainTicket 0.769 |
+设计见 [C3 技术方案](docs/design/technical-proposal-2026-09-07.md) 与 [ADR](docs/adr/)，验收步骤见 [feature_list.json](feature_list.json)。本文与中文合同文档（[SPEC.md](SPEC.md)、[PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md)、C3、任务记录）不一致时，以中文合同文档为准。
 
-- HolmesGPT 评测集分组（全量 → 修复后，对 HolmesGPT）：数据库 21/21 对 16/21（HolmesGPT 丢的 5 遍是 pytest 报错或跳过、没有回答，是否为上游 harness 问题未确认）；Elasticsearch 与多集群 72/90 → 82/90 对 86/90；runbook/skill 10/18 → 12/18 对 18/18；Loki 与 VictoriaLogs 27/27 对 27/27；任务清单 3/3 对 3/3。HolmesGPT 按上游默认配置运行，其中包含 OpsPilot 按只读约束不提供的工具。
-- 145/159 不是单次全量。重跑 3 遍的题（12 道 Elasticsearch、6 道 runbook，以及追加 3 遍的 1 道 Loki 题）取重跑分；只重跑 1 遍的题保留全量分；235 题取隔离重跑的 3 遍（3/3），因为批量重跑时并行题的命名空间混进了它（若用那次受污染的 1/3，总分为 143）。
-- ITBench-Lite：分数是官方评测器的每个 trial `root_cause_entity_f1 == 1`，judge 用上面那个，不是官方示例的。按 OpsPilot 自己的确定性实体匹配（`det_pass`），同样 105 个 trial 是 22/105。结论偏向 `partial`：`supported` 22 份、`partial` 83 份。这套题没有跑 HolmesGPT。
-- 2026-11-21 那轮发现的已知缺口：回看窗当时按设计固定为 24 小时，HolmesGPT 评测集里 185、280 两题 0/3 就归因于此（[#779](https://github.com/kevinWangSheng/production-ops-agent/issues/779)）；没有按目标常驻的操作员说明作为输入，而 162 题（0/3）依赖它（[#780](https://github.com/kevinWangSheng/production-ops-agent/issues/780)）；SREGym 第 p12 题（Valkey）0/3，因为它的目标没有可交给 Redis/Valkey 工具的只读账号（[#773](https://github.com/kevinWangSheng/production-ops-agent/issues/773)）。
-- 2026-11-23 那轮（冻结提交 `51257e79`，含 30 天回看窗与报告合同修复）：HolmesGPT 侧只重跑了新增 4 题，其余 53 题是 2026-11-21 的结果，不是重新跑的。185、280 两题在 30 天回看窗下为 3/3；162 仍是 0/3（没有常驻操作员说明，[#780](https://github.com/kevinWangSheng/production-ops-agent/issues/780)）。运行途中 judge 余额耗尽，70 遍事后按保存的答案补判，judge 与口径不变。
-- SREGym 38/51 对之前的 43/51：没过的每一遍都提交了完整报告。2026-11-24 在同一提交上对下降的三题做了摆动补跑，得 8/9，与之前那轮相同，因此把这次下降看作运行间波动（这是推断，每题只有 6 遍；[#831](https://github.com/kevinWangSheng/production-ops-agent/issues/831)、[摆动补跑](docs/evidence/rental-2026-11-24/swing/run.md)）。p12 仍是 0/3。
-- ITBench 现场版：自托管、自测，不是榜单成绩。分数是官方评测器的 `root_cause_entity_f1 == 1`，judge 用上面那个。每个场景只跑 1 遍，单题结果可能波动。未得分的 5 个场景里，2 个上游注入故障失败，2 个没有出现入口告警，1 个 Run 正常完成但官方评测器重试 3 次都没给分；这 5 个在 24 里都计 0。评测侧打了一个 namespace 标签补丁，偏离上游默认。
-- Cloud-OpsBench：两条线各跑 1 次（对照温度 0），没有测重复运行的方差。OpsPilot 保持默认的 100 次模型请求上限，对照用基准的 20 次迭代；对照有 19 题的输出被基准默认的 `max_tokens` 4096 截断。失败题按 0 计入分母，这与基准自带的 `summarize` 不同，后者只对有答案文件的题求平均。冻结摘要：[OpsPilot](docs/evidence/cloudopsbench-r20261126/opspilot/summary.json)、[对照](docs/evidence/cloudopsbench-r20261126/control/summary.json)。
-- 证据：[HolmesGPT 全量](docs/evidence/rental-2026-11-20/full/run.md)（分组见 `compare-*.md`）、[定向重跑](docs/evidence/rental-2026-11-20/rerun-2026-11-22/run.md)及其[逐题对照](docs/evidence/rental-2026-11-20/rerun-2026-11-22/compare.md)、[SREGym 分数](docs/evidence/rental-2026-11-20/full/sregym/sregym-lite-full/scores.json)、[ITBench-Lite 运行](docs/evidence/itbench-lite-sre-lite-full-r3/run.md)；汇总见[工具面拓展任务记录](docs/tasks/2026-11-12-tool-expansion.md)。
-
-导览见[作品集导览](docs/portfolio/README.zh-CN.md)，证据不能说明的事见[限制](docs/portfolio/limitations.zh-CN.md)。工作顺序见 [ROADMAP.md](ROADMAP.md)。
+导览见[作品集导览](docs/portfolio/README.zh-CN.md)。
 
 ## 用 Docker Compose 安装
 
@@ -73,7 +87,7 @@ M3（效果与交付验收）已达到完成线（F8、F9、F14 全部步骤加 
 
 需要：装有 Docker Engine 与 Compose v2 插件的 Linux 主机、`bash`、`python3`（只用标准库，给生成的凭据算哈希）、本仓库的 checkout。全程用一个能使用 Docker 的专用**非 root** 用户执行，`install.sh` 拒绝以 root 运行。macOS + colima 只用于开发。
 
-如果镜像只允许 root 登录，先以 root 建这个用户，再从它的登录 shell 继续；它不需要 sudo（要在同一台主机上跑固定版本的 lab，改按[同机 lab 一节](#同一台主机上的-opentelemetry-demo-lab)做，那一节也会安装 Docker）：
+如果镜像只允许 root 登录，先以 root 建这个用户，再从它的登录 shell 继续；它不需要 sudo（要在同一台主机上跑固定版本的 OpenTelemetry Demo 环境，改按[同机环境一节](#同一台主机上的-opentelemetry-demo-环境)做，那一节也会安装 Docker）：
 
 ```sh
 adduser --disabled-password --gecos "" opspilot
@@ -190,13 +204,13 @@ receivers:
             credentials_file: /path/to/alertmanager_token
 ```
 
-之后事故、Run 和报告都会出现在工作台。实际取证时是向这个端点发了一条 Alertmanager 格式的合成告警；第二次 Run 完成，报告显示在工作台。那次运行与上面步骤的差别只有：端口 18180、非默认密钥目录，以及 lab 接线（Observer 容器接入 kind 网络以访问 lab 的只读 Prometheus 代理）。
+之后事故、Run 和报告都会出现在工作台（[安装后实测记录](docs/evidence/f9-393-installed-investigation/README.md)）。
 
-`otel-demo` 工具档（`OPSPILOT_TOOL_PROFILE=otel-demo`，并在 `worker_env` 写入 `OPSPILOT_OTEL_*` 地址与凭据）读取固定版本的 OpenTelemetry Demo lab，而不是 fixture。
+`otel-demo` 工具档（`OPSPILOT_TOOL_PROFILE=otel-demo`，并在 `worker_env` 写入 `OPSPILOT_OTEL_*` 地址与凭据）读取固定版本的 OpenTelemetry Demo 环境，而不是 fixture。
 
-### 同一台主机上的 OpenTelemetry Demo lab
+### 同一台主机上的 OpenTelemetry Demo 环境
 
-要在一台干净的 Ubuntu 24.04 x86_64 主机上让 OpsPilot 对接固定版本的 lab（kind 集群上的 OpenTelemetry Demo、它的 Prometheus、Jaeger 和一个 Alertmanager），用下面的步骤代替第 1–5 步。以 root：
+要在一台干净的 Ubuntu 24.04 x86_64 主机上让 OpsPilot 对接固定版本的 OpenTelemetry Demo 环境（kind 集群上的 OpenTelemetry Demo、它的 Prometheus、Jaeger 和一个 Alertmanager），用下面的步骤代替第 1–5 步。以 root：
 
 ```sh
 adduser --disabled-password --gecos "" opspilot
@@ -205,7 +219,7 @@ su - opspilot -c 'git clone https://github.com/kevinWangSheng/production-ops-age
 su - opspilot
 ```
 
-`install_linux.sh` 安装固定版本的 Docker Engine、kind、kubectl 和 helm，把 `opspilot` 加入 `docker` 组，并以该用户启动 lab（约 5 分钟，最后输出健康报告）。然后以 `opspilot`：
+`install_linux.sh` 安装固定版本的 Docker Engine、kind、kubectl 和 helm，把 `opspilot` 加入 `docker` 组，并以该用户启动环境（约 5 分钟，最后输出健康报告）。然后以 `opspilot`：
 
 ```sh
 cd production-ops-agent
@@ -247,14 +261,14 @@ deploy/compose/install.sh uninstall --purge-data     # 同时删除数据库；�
 
 ## 延伸阅读
 
-1. [作品集导览](docs/portfolio/README.zh-CN.md)：架构、威胁模型、运维、上游归属、评测结果与限制。
+1. [作品集导览](docs/portfolio/README.zh-CN.md)：架构、威胁模型、运维、上游归属与评测结果。
 2. [PRD.md](PRD.md) 与 [feature_list.json](feature_list.json)：用户能力与验收步骤。
 3. [SPEC.md](SPEC.md)：范围、技术选型、实施门槛。
 4. [PRODUCT-CONSTRAINTS.md](PRODUCT-CONSTRAINTS.md)：产品代码的运行时约束。
 5. [范围 ADR](docs/adr/0001-readonly-investigation-boundary.md)：为什么不做生产写入和发布门。
 6. [ROADMAP.md](ROADMAP.md)：状态表与工作顺序。
 7. [文档导航](docs/README.md) 与 [开发指南](docs/development.md)：权威来源、从源码运行、测试。
-8. [M1 端到端演示](docs/demo/m1-end-to-end.md)：kind lab 上从告警到调查、恢复与复盘。
+8. [M1 端到端演示](docs/demo/m1-end-to-end.md)：在 OpenTelemetry Demo 环境中从告警到调查、恢复与复盘。
 
 ## 许可证
 

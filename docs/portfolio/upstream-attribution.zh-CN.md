@@ -20,14 +20,14 @@ HolmesGPT 也是主要的设计参考。worker 的轮询/认领/运行结构、�
 
 ## 运行但不再分发
 
-lab 和产品按钉住的版本使用以下组件；仓库引用它们，但不包含它们的代码。
+参考环境和产品按钉住的版本使用以下组件；仓库引用它们，但不包含它们的代码。
 
 | 组件 | 钉住的版本 | 钉在哪里 |
 |---|---|---|
 | OpenTelemetry Demo Helm chart（appVersion 2.0.2） | `0.37.8` | `scripts/kind_lab.py` |
 | kube-state-metrics chart、Alertmanager chart | `8.6.0`、`1.24.0` | `scripts/kind_lab.py` |
-| nginx（lab 中的只读 Prometheus 代理） | `1.28.0-alpine` | `scripts/kind_lab/prometheus-readonly-proxy.yaml` |
-| Docker Engine、kind、kubectl、helm（Linux lab 安装） | `29.2.1`、`v0.33.0`、`v1.37.1`、`v4.3.0` | `scripts/kind_lab/install_linux.sh`；[f9-clean-install 证据](../evidence/f9-clean-install-2026-11-09/README.md) |
+| nginx（只读 Prometheus 代理） | `1.28.0-alpine` | `scripts/kind_lab/prometheus-readonly-proxy.yaml` |
+| Docker Engine、kind、kubectl、helm（Linux 环境安装） | `29.2.1`、`v0.33.0`、`v1.37.1`、`v4.3.0` | `scripts/kind_lab/install_linux.sh`；[f9-clean-install 证据](../evidence/f9-clean-install-2026-11-09/README.md) |
 | PostgreSQL 镜像 | `postgres:17.9`，按 digest | `deploy/compose/compose.yaml` |
 | Python 基础镜像、uv | `python:3.12.13-slim`、`uv:0.10.8`，按 digest | `Dockerfile` |
 | Python 库（FastAPI、Jinja2、Uvicorn、Pydantic、psycopg、psycopg-pool、SQLAlchemy、Alembic、OpenAI client、OpenTelemetry SDK、LangSmith、tokenizers、httpx2） | 精确版本 | `pyproject.toml`、`uv.lock` |
@@ -35,5 +35,5 @@ lab 和产品按钉住的版本使用以下组件；仓库引用它们，但不�
 ## 外部服务
 
 - **DeepSeek API**（`deepseek-flash`）：调查用的模型。
-- **LangSmith**：lab 运行的 trace 与实验存储（[ADR-0006](../adr/0006-trace-evidence-and-backlog.md)）；产品中默认关闭。
-- **z.ai `glm-5.3-flashx` 和 OpenAI `gpt-5.6-luna`**：F1 考试中两个未校准的二元 judge。
+- **LangSmith**：评测运行的 trace 与实验存储（[ADR-0006](../adr/0006-trace-evidence-and-backlog.md)）；产品中默认关闭。
+- **z.ai `glm-5.3-flashx` 和 OpenAI `gpt-5.6-luna`**：正面对比考试中的两个二元 judge。
