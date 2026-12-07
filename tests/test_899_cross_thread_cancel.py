@@ -135,6 +135,7 @@ def test_observer_cut_leaves_the_close_to_the_worker(stalled, monkeypatch):
     """The Observer's caller cuts a stalled query at its deadline; the worker
     thread closes the socket and gives its slot back."""
     closed_on: list[str] = []
+    request_sockets: list[socket.socket] = []
     cancelled_on: list[str] = []
     close = socket.socket.close
     arm, cancel = prometheus._arm, prometheus._cancel
@@ -145,6 +146,8 @@ def test_observer_cut_leaves_the_close_to_the_worker(stalled, monkeypatch):
         # so the caller's cut is what ends it, every time.
         arm(conn, deadline)
         if conn.sock is not None:
+            if conn.sock not in request_sockets:
+                request_sockets.append(conn.sock)
             conn.sock.settimeout(20)
 
     def recording_cancel(sock):
@@ -152,7 +155,10 @@ def test_observer_cut_leaves_the_close_to_the_worker(stalled, monkeypatch):
         cancel(sock)
 
     def recording(self):
-        closed_on.append(threading.current_thread().name)
+        # only the request's own socket: another test's leftover socket may
+        # be collected, and so closed, on this thread meanwhile
+        if any(self is sock for sock in request_sockets):
+            closed_on.append(threading.current_thread().name)
         close(self)
 
     monkeypatch.setattr(socket.socket, "close", recording)
