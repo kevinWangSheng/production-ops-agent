@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395
 ## 1. 它是什么、拒绝做什么（3 分钟）
 
 - [README](../../README.zh-CN.md)：它做什么、结果以及如何安装。
-- [PRODUCT-CONSTRAINTS.md](../../PRODUCT-CONSTRAINTS.md)：运行时规则。不写生产、不做发布门、没有 shell；模型写的 SQL 只能是只读账号上的单条读语句。
+- [PRODUCT-CONSTRAINTS.md](../../PRODUCT-CONSTRAINTS.md)：运行时规则。不写生产、不做发布门；模型写的查询只在已注册的只读工具里运行，由工具保证不写入任何数据。
 - [架构](architecture.zh-CN.md)：有哪些进程、各自负责什么，以及一次事故如何在其中流转。
 
 ## 2. 一次事故，从头到尾（5 分钟）

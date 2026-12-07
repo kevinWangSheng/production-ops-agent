@@ -14,24 +14,24 @@ OpsPilot 是调查 Kubernetes 事故与发布后回归的 AI Agent。它接收 A
 | Cloud-OpsBench（分层抽样 100 题，确定性评分器） | **JRA 0.96** | 基准自带的参考 agent，同模型：0.89 |
 | 与 HolmesGPT 正面对比（6 个保留场景 × 3 次，同集群、同故障、同模型、同预算） | **3/6 个场景 3 次全过**；单次通过率 77.8% | HolmesGPT：1/6；50% |
 | SREGym Lite 诊断（17 道现场故障题 × 3） | **43/51** | |
-| ITBench SRE 现场版（在新部署的环境里注入故障，从告警开始调查） | **22 个场景中 14 个**找到根因 | |
+| ITBench SRE 现场版（在新部署的环境里注入故障，从告警开始调查） | 故障注入成功的 22 个场景中 **14 个**找到根因 | |
 | ITBench-Lite SRE（35 个场景 × 3，官方评测器） | **82/105** pass@1 | |
 
-项目由 AI 编码、测试与审查 Agent 在「合同先行、验收门把关」的流程下编排完成；每个功能都要在每条验收步骤留下证据后才算交付。
+项目由 AI 编码、测试与审查 Agent 在「合同先行、验收门把关」的流程下编排完成；只有每条验收步骤都留下证据，功能才会标为通过。
 
 [结果与证据](#结果) · [作品集导览](docs/portfolio/README.zh-CN.md) · [架构](docs/portfolio/architecture.zh-CN.md) · [安装](#用-docker-compose-安装)
 
 ## 工程亮点
 
 - **持久化执行。** 每一轮模型调用和每个工具结果都先提交到 PostgreSQL 再进入下一步，已提交的行是唯一的恢复依据（[ADR-0003](docs/adr/0003-business-state-recovery-authority.md)）。租约、执行 epoch 和控制代际为每次写入设栅栏，迟到的 worker 无法覆盖更新的工作。在任何时刻（模型调用在途、回复刚提交、工具调用在途）用 `kill -9` 杀掉 worker，替补 worker 会从这些行接着跑同一个 Run（[证据](docs/evidence/f2-kill-resume-live/README.md)）。
-- **只读工具网关。** 模型拿到的是工具名，不是 shell 或客户端。覆盖 Prometheus、Jaeger、Kubernetes、Elasticsearch/OpenSearch、Loki、VictoriaLogs、SQL、MongoDB、Redis/Valkey、Kafka、Argo CD 和 Helm 的最多 66 个工具，全部经过 `ReadOnlyToolExecutor`，由它负责目标范围、时间窗、预算、结果大小、暂停检查和凭据脱敏。模型写的 SQL 只能是单条读语句，用只读账号、在只读事务里执行，事务总是回滚。136/136 的权限探测确认了只读路径（[证据](docs/evidence/f7-authz-probe/run.md)）。
+- **只读工具网关。** 模型拿到的是工具名，不是 shell 或客户端。覆盖 Prometheus、Jaeger、Kubernetes、Elasticsearch/OpenSearch、Loki、VictoriaLogs、SQL、MongoDB、Redis/Valkey、Kafka、Argo CD 和 Helm 的最多 66 个工具，全部经过 `ReadOnlyToolExecutor`，由它负责目标范围、时间窗、预算、结果大小、暂停检查和凭据脱敏。模型写的 SQL 只能是单条读语句，用只读账号执行，每次连接后自检账号权限；在支持的数据库引擎上还包在只读事务里，事务总是回滚。136/136 的权限探测确认了只读路径（[证据](docs/evidence/f7-authz-probe/run.md)）。
 - **带引用校验的报告。** 事实、假设、被排除的假设、反证和缺口分开写，各自引用证据 id。报告发布前，确定性校验器逐条核对引用是否对应 Run 实际观察到的数据；没过的报告带逐条反馈重试一次。结论分 `supported`、`partial`、`inconclusive`，无法完成的 Run 带原因码交给人。
 - **独立的恢复观察。** 单独的进程，用自己的只读 Prometheus 账号，不含模型；只有版本化健康档案上的健康窗口持续成立，才记录 `recovery_confirmed`。
 - **带 Chat 与调查引导的工作台。** 通过 server-sent events 实时查看调查过程；Chat 面板依据事故记录回答问题；发给调查的消息会在下一轮被正在运行的调查读到；暂停、取消、接管、关闭、重开都是有栅栏、有审计的控制动作。
 - **经审核的复盘知识。** worker 起草复盘，每条陈述都引用证据；在工作台批准后才成为后续调查的知识，已批准的条目可以撤销。
 - **发布观察。** 版本变更事件开启观察窗口，延迟出现的回归会变成事故。
 - **按服务标准运维。** 在按 digest 钉住的版本上跑完 72 小时 soak：33/33 次计划内的故障注入与演练全部执行，web 的 `/readyz` 可用率 100%，worker 99.95%（[证据](docs/evidence/m3-soak-2026-11-07/README.md)）。在新装主机上完成一键脚本的 Docker Compose 安装，以及带在途工作的、按 digest 钉住的升级与回滚（[证据](docs/evidence/f9-final2-2026-11-11/README.md)）。容器以非 root 运行，根文件系统只读，丢弃全部 capabilities。
-- **可观测性。** 每个运行时都有 Prometheus 指标和自告警、结构化 JSON 日志，并通过 OpenTelemetry 把 trace 导出到 LangSmith（[ADR-0006](docs/adr/0006-trace-evidence-and-backlog.md)）。
+- **可观测性。** 每个运行时都有 Prometheus 指标和健康端点，另有针对 worker 缺席和模型调用失败的自告警规则、结构化 JSON 日志，并通过 OpenTelemetry 把 trace 导出到 LangSmith（[ADR-0006](docs/adr/0006-trace-evidence-and-backlog.md)）。
 - **供应链。** CI 中每个 GitHub Action 按提交 SHA 钉住，每个服务镜像按 digest 钉住，下载的二进制按 sha256 校验，用 gitleaks 扫描全部分支历史中的密钥，workflow 权限最小化；发布带构建 provenance 推送到 GHCR。
 - **评测走真实产品路径。** 五个公开基准（HolmesGPT 评测集、Cloud-OpsBench、SREGym、ITBench 现场版、ITBench-Lite）的驱动把每道题送进产品自己的接收入口、worker、PostgreSQL 和只读工具，每次运行留下冻结的 `summary.json`。正面对比采用否决优先的判分：确定性检查先于任何 LLM judge。
 

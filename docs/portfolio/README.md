@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/dcbc0f35-e940-4afe-8495-aeac3e8a3395
 ## 1. What it is and what it refuses to do (3 min)
 
 - [README](../../README.md): what it does, results and how to install.
-- [PRODUCT-CONSTRAINTS.md](../../PRODUCT-CONSTRAINTS.md): the runtime rules. There are no production writes, no release gates and no shell; model-written SQL is limited to single read statements on read-only accounts.
+- [PRODUCT-CONSTRAINTS.md](../../PRODUCT-CONSTRAINTS.md): the runtime rules. There are no production writes and no release gates; model-written queries run only inside registered read-only tools, which guarantee that nothing is written.
 - [Architecture](architecture.md): the processes and what each one owns, and one incident's path through them.
 
 ## 2. One incident, end to end (5 min)

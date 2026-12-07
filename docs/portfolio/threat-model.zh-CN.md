@@ -26,7 +26,7 @@
 
 | # | 威胁 | 由什么强制执行控制 | 证据 |
 |---|---|---|---|
-| T1 | Agent 改动被调查的系统（约束：不做生产变更） | 模型只能看到 `ReadOnlyToolExecutor` 背后的读取工具（`opspilot/tools/`）；不存在 shell 或写入工具。模型写的 SQL 只能是单条读语句，用只读账号、在只读事务中执行，事务总是回滚。产品账号经过一个拒绝写入的只读代理访问 Prometheus | F7 代理探测 136/136（写入、管理、remote write 均 403）：[f7-authz-probe/run.md](../evidence/f7-authz-probe/run.md)；F3 第 6 步探测 [f3-step6-authz-probe](../evidence/f3-step6-authz-probe/probe.json) |
+| T1 | Agent 改动被调查的系统（约束：不做生产变更） | 模型只能看到 `ReadOnlyToolExecutor` 背后的读取工具（`opspilot/tools/`）；不存在 shell 或写入工具。模型写的 SQL 只能是单条读语句，用只读账号执行，每次连接后自检账号权限；在支持的数据库引擎上还包在只读事务里，事务总是回滚。在参考环境中，产品账号经过一个拒绝写入的只读代理访问 Prometheus | F7 代理探测 136/136（写入、管理、remote write 均 403）：[f7-authz-probe/run.md](../evidence/f7-authz-probe/run.md)；F3 第 6 步探测 [f3-step6-authz-probe](../evidence/f3-step6-authz-probe/probe.json) |
 | T2 | 通过告警、trace 或日志的提示词注入改变目标、范围、预算或人的决定 | 目标身份、查询范围、预算和控制代数都在模型之外解析（执行器、数据库栅栏）；告警文本标记为不可信上下文 | F7 恶意输入 Run：[f7-hostile-input-live](../evidence/f7-hostile-input-live/)；[F1 结果](../results/f1-same-condition-comparison-2026-11.md)（英文）中的 F1 提示词注入场景 |
 | T3 | 凭据泄漏到提示词、报告或导出的 trace 中 | 数据源响应在成为证据之前先脱敏（`opspilot/redaction.py`）；凭据从不作为工具参数；trace 导出不发送 payload | F7 PR-B 真实 Run 20/20（[任务记录](../tasks/2026-10-15-f7-hostile-input.md)） |
 | T4 | 遥测流向超出授权范围的第三方（数据流合同，C3 §12） | 证据只发给配置的模型供应商。LangSmith 导出默认关闭，开启时只携带 id、版本、token 数和固定代码（`opspilot/outbox_delivery.py`） | 从 LangSmith 读回的 outbox payload：[243-trace-outbox](../evidence/243-trace-outbox/README.md) |
