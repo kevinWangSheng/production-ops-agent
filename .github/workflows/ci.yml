@@ -1103,8 +1103,9 @@ jobs:
           MYSQL_IMAGE: mysql@sha256:d58ac93387f644e4e040c636b8f50494e78e5afc27ca0a87348b2f577da2b7ff
           MARIADB_IMAGE: mariadb@sha256:bfb1298c06cd15f446f1c59600b3a856dae861705d1a2bd2a00edbd6c74ba748
           # C6b: clickhouse/clickhouse-server:24.1-alpine (multi-platform index)
-          # and mcr.microsoft.com/mssql/server:2022-latest (amd64 only), read on
-          # 2026-11-20.
+          # read on 2026-11-20, and mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
+          # (amd64 only; 2022-latest on 2026-12-05). MCR dropped the earlier digest;
+          # pin the OCI manifest digest that MCR serves for pull by digest.
           CLICKHOUSE_IMAGE: clickhouse/clickhouse-server@sha256:360a13d58afe559036b13ae5e21ba361d990081c93987d3fef0e5d7ea2dcd074
           # C6c: mongo:7.0.17 multi-platform index, read on 2026-11-20.
           MONGO_IMAGE: mongo@sha256:ac9e83c57e32bf767f875ac2b9a9d87800d2d91a7829180c3a4826e0599698e8
@@ -1113,7 +1114,7 @@ jobs:
           REDIS_IMAGE: valkey/valkey@sha256:c106a0c03bcb23cbdf9febe693114cb7800646b11ca8b303aee7409de005faa8
           # A CI-only read-only account password, never a real secret.
           C6_VALKEY_RO_PASSWORD: readonly773
-          MSSQL_IMAGE: mcr.microsoft.com/mssql/server@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+          MSSQL_IMAGE: mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd
           # SQL Server requires a complex password; CI only, never a real secret.
           C6_MSSQL_ADMIN_PASSWORD: Changeme570!
           # A CI-only admin password, never a real secret.
