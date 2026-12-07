@@ -731,7 +731,8 @@ def _fetch(
     worker.join(max(0.0, deadline - time.monotonic()))
     if worker.is_alive():
         sock = held.get("sock")
-        _close(sock)
+        # shutdown only: the worker closes its socket in ``work`` (#899)
+        _cancel(sock)
         if sock is not None:
             # A send that completed just before the cut is still a send
             # (codex review of #156, P1): the shutdown unblocks the worker,
@@ -750,15 +751,23 @@ def _fetch(
     return result
 
 
-def _close(sock: socket.socket | None) -> None:
-    """Shut down and close a socket from any thread; a blocked reader on it
-    gets EOF or an error and ends."""
+def _cancel(sock: socket.socket | None) -> None:
+    """Shut a socket down from any thread; a blocked reader on it gets EOF
+    or an error and ends. No close: closing the fd from another thread can
+    lose the reader's wakeup on macOS (#899)."""
     if sock is None:
         return
     try:
         sock.shutdown(socket.SHUT_RDWR)
     except OSError:
         pass
+
+
+def _close(sock: socket.socket | None) -> None:
+    """Shut down and close a socket, on the thread that owns it."""
+    if sock is None:
+        return
+    _cancel(sock)
     try:
         sock.close()
     except OSError:

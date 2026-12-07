@@ -110,18 +110,22 @@ class _RecordingHTTPSHandler(HTTPSHandler):
         return connection
 
     def abort(self) -> None:
-        """Best-effort: tear down the connection in flight, from any thread."""
+        """Best-effort: stop the connection in flight, from any thread.
+
+        Shutdown only (#899): closing the fd from this thread can lose the
+        transport thread's blocked-recv wakeup on macOS. ``connection.sock``
+        is set only while ``opener.open()`` is still running, and there the
+        transport thread closes the connection itself when its call fails
+        (``do_open``); once a response exists the socket belongs to it.
+        """
         connection, self.current = self.current, None
         if connection is None:
             return
         sock = getattr(connection, "sock", None)
+        if sock is None:
+            return
         try:
-            if sock is not None:
-                try:
-                    sock.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-            connection.close()
+            sock.shutdown(socket.SHUT_RDWR)
         except Exception:
             pass
 
