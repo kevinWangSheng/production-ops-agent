@@ -212,10 +212,13 @@ cd production-ops-agent
 python3 scripts/kind_lab.py control-secrets
 ${EDITOR:-vi} ~/.config/opspilot/worker_env      # 加入 DEEPSEEK_API_KEY=<你的 key>
 OPSPILOT_START_AGENT=1 deploy/compose/install.sh install
+python3 scripts/kind_lab.py control-secrets      # 再跑一次：把集群 CA 交给 worker
 python3 scripts/kind_lab.py connect-control --project opspilot
 ```
 
-`control-secrets` 在首次安装前填好密钥目录：lab 的 Alertmanager 令牌写成 `alertmanager_token`（工作台据此接受 lab 的告警），lab 的 Prometheus 与 Jaeger 地址和只读账号写进 `worker_env` 与 `observer_env`，lab 目标 `m0-otel-20260909` 写进 `target_identities.json`，`install.env` 写入 `otel-demo` 工具档、Observer 的 Prometheus URL 和工作台端口 `18090`（18080 被 lab 前端占用）。已有的值不会被覆盖，也不打印任何密钥；如果 `install.sh install` 已经生成了自己的令牌，它会停下并说明怎样把那个令牌交给 lab。`connect-control` 把三个运行时容器接入 lab 的 `kind` 网络；每次 `install.sh upgrade` 之后都要再跑一次。之后工作台在 `http://127.0.0.1:18090`，`python3 scripts/kind_lab.py fault inject --experiment-id <id>` 会让 lab 的 checkout 告警在约 5–7 分钟后触发（`fault restore --experiment-id <id>` 撤销）。
+`control-secrets` 在首次安装前填好密钥目录：lab 的 Alertmanager 令牌写成 `alertmanager_token`（工作台据此接受 lab 的告警），lab 的 Prometheus 与 Jaeger 地址和只读账号写进 `worker_env` 与 `observer_env`，lab 目标 `m0-otel-20260909` 写进 `target_identities.json`，`install.env` 写入 `otel-demo` 工具档、Observer 的 Prometheus URL 和工作台端口 `18090`（18080 被 lab 前端占用）。已有的值不会被覆盖，也不打印任何密钥；如果 `install.sh install` 已经生成了自己的令牌，它会停下并说明怎样把那个令牌交给 lab。`install.sh install` 之后的第二次 `control-secrets` 是 Kubernetes 工具需要的：安装器创建的 worker 没有挂 lab 的集群 CA，这一次会带着 CA 重建 worker（其他内容不变）。`connect-control` 把三个运行时容器接入 lab 的 `kind` 网络。每次 `install.sh upgrade` 之后，这两条都要按同样顺序再跑一次。之后工作台在 `http://127.0.0.1:18090`，`python3 scripts/kind_lab.py fault inject --experiment-id <id>` 会让 lab 的 checkout 告警在约 5–7 分钟后触发（`fault restore --experiment-id <id>` 撤销）。
+
+这种接法下的 trace 导出：`OPSPILOT_TRACE=lab` 在这里不可用。该模式要求每个数据源地址都是回环地址、`localhost` 或集群内的 `*.svc` 名称，而这里的 worker 是通过 kind 节点容器的地址访问 Prometheus、Jaeger 和集群 API 的，所以它会记录 `trace export disabled at startup: PROMETHEUS_NOT_LAB,JAEGER_NOT_LAB,KUBERNETES_NOT_LAB`，什么也不发送。请改用 `OPSPILOT_TRACE=outbox`（见[安装器设置](#安装器设置)）：它不检查数据源地址，只发送标识、版本、token 数和固定码，不含 `lab` 模式导出的模型输入输出和工具视图。
 
 ### 安装器设置
 
