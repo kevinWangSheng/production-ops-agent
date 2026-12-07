@@ -376,8 +376,9 @@ for r in rows:
 for qid in sys.argv[3:]:
     if qid.startswith("--"):
         continue
-    for o in oq.get(qid, [])[:1]:
-        print(f"\n## rounds {qid} {o['exp']} t{o['trial']}")
+    keys = [k for k in oq if k == qid or k.startswith(qid + "_")]
+    for o in [oq[k][0] for k in keys]:
+        print(f"\n## rounds {o['qid']} {o['exp']} t{o['trial']}")
         for i, r in enumerate(o["rounds"]):
             print(
                 i + 1,

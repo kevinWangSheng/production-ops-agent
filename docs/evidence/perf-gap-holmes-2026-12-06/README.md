@@ -9,7 +9,7 @@
 - **轮类别**：最终报告轮（最后一个 `response_committed`）、报告被拒后的第一稿（非最后的 `response_committed`）、第 1 轮、全部调用都是 `SOURCE_UNAVAILABLE` 的轮、无 ok 结果的轮、至少一个 ok 结果的工具轮、只有重复调用或 TodoWrite 的轮。每轮秒数 = 该轮模型耗时 + 工具等待。
 - **逐题配对**：每题 OpsPilot 与 HolmesGPT 各 3 遍取中位，再对 52 道可配对题取比值与差值的中位。分位数用线性插值。
 - **复现**（stdlib，只读，参数为仓库根）：
-  - `python3 -I scripts/perf_gap_holmes/analyze.py . 2026-11-20`：池统计、时间拆分、轮类别、按步数分组、逐题配对表；追加题号（如 `262 267 265`）打印该题一遍的逐轮明细；加 `--all` 把 todo 两组也算进去。
+  - `python3 -I scripts/perf_gap_holmes/analyze.py . 2026-11-20`：池统计、时间拆分、轮类别、按步数分组、逐题配对表；追加题号（如 `262 267 265`）打印该题一遍的逐轮明细；在日期之后加 `--all` 把 todo 两组也算进去（174 遍，池中位比 2.44）。
   - `python3 -I scripts/perf_gap_holmes/extra.py .`：提示词变体分布、非 K8s 后端题上只调 K8s 或 pod 日志工具的轮、扣掉最终轮与被拒稿后的按步数分组、题 101 上 HolmesGPT 三遍明细。
 
 ## 输入
@@ -65,7 +65,7 @@
 - **SOURCE_UNAVAILABLE**：全部工具调用中 684 / 2942 = 23%，几乎都落在 Prometheus/Jaeger 工具上，而这些题没有 metrics/traces 后端。按轮内份额分摊约 1399 s（12.4%），只算整轮都是 SU 的约 807 s（7.2%），实际代价在 7–12% 之间。SU 多的题本身也是最难、报告最长的题，不能把它们的全部差距都算到 SU 头上。
 - INVALID_PARAMS 110 次，按份额约 214 s（1.9%）；RESULT_TOO_LARGE 17 次，可忽略。
 - **重复查询不是原因**：`coverage.duplicates_skipped` 合计 0，observations 中同工具同 query 的重复也是 0。
-- **多出的步数**：主要在多集群题上。典型轨迹（`analyze.py . 2026-11-20 262 267 265`）：前几轮查完 ES，随后探测 Prometheus/Jaeger 全部返回 SU，之后十几轮在本地集群跑 kubernetes_jq/tabular 与 fetch_pod_logs，中间再次探测 Prometheus/Jaeger，最终报告轮 41–77 s。在非 K8s 后端的题上，只调 K8s 或 pod 日志工具的轮共占模型时间 1675 s（15.8%，其中也有有用的轮）。
+- **多出的步数**：主要在多集群题上。典型轨迹（`analyze.py . 2026-11-20 262 267 265`，各题第 1 遍）：前 3 轮查完 ES；之后探测 Prometheus/Jaeger 类工具（全部返回 SU）与在本地集群跑 kubernetes_jq/tabular、fetch_pod_logs 交替进行，一遍共 22–30 轮；最终报告轮 41–77 s。在非 K8s 后端的题上，只调 K8s 或 pod 日志工具的轮共占模型时间 1675 s（15.8%，其中也有有用的轮）。
 
 ### 工具串行还是并行
 
@@ -100,7 +100,7 @@
 ## 局限
 
 - **报告被拒原因未取**：冻结数据没有，需要 LangSmith trace，待用户授权读取凭据。
-- **HolmesGPT 的 token 数无法得到**：summary 与 scores.json 都没有该字段，HolmesGPT 侧 `ENABLE_TELEMETRY=false`；租机原始日志不入库、主机已销毁，大概率已无法恢复（未确认）。
+- **HolmesGPT 的 token 数无法得到**：summary 与 scores.json 都没有该字段，HolmesGPT 侧 `ENABLE_TELEMETRY=false`（`scripts/holmes_baseline/config.py`）；租机原始日志不入库、主机已销毁，大概率已无法恢复（未确认）。
 - **计时口径差异**：OpsPilot 计时从第 1 轮模型回复提交之后开始，不含第 1 轮模型调用（p50 1.7 s）；`holmes_duration` 具体覆盖哪段由上游定义，本地没有源码（未确认）。这一差异约 2 s，对 OpsPilot 有利。
 - 模型耗时含上下文组装与 PG 写入，是近似；JSON 模式（#686，`loop.py:906`）对耗时的影响无法从冻结数据得到。
-- 只覆盖 11-20 一次全量；其他批次产品与提示词版本不同，未做对照。租机为共享 vCPU，SPEC 约定评测不做延迟比较；本文是内部诊断，数字不作为对外的延迟对比。
+- 只覆盖 11-20 一次全量；其他批次产品与提示词版本不同，未做对照。主机规格、共享还是独占 vCPU：未确认。按 SPEC 不对外宣称与 HolmesGPT 的延迟对比；本文是内部诊断。
