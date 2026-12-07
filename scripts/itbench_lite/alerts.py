@@ -27,7 +27,6 @@ from typing import Any
 
 from scripts.itbench_lite.shift import is_rfc3339, parse_rfc3339_ns, shift_rfc3339
 from scripts.itbench_lite.snapshot import Snapshot, load_snapshot
-from scripts.itbench_lite.traces import post_json_loopback
 
 #: Alerts that fire in every scenario regardless of the fault.
 BASELINE_ALERTNAMES = frozenset(
@@ -182,15 +181,6 @@ def delivery_gap_ok(
     """Whether delivery came soon enough after loading for the attempt to count."""
     gap = delivered_at - loaded_at
     return timedelta(0) <= gap <= limit
-
-
-def post_webhook(base_url: str, token: str, body: Mapping[str, Any]) -> int:
-    """Deliver ``body`` to the intake at a loopback ``base_url``; HTTP status."""
-    return post_json_loopback(
-        base_url.rstrip("/") + INTAKE_PATH,
-        body,
-        headers={"Authorization": f"Bearer {token}"},
-    )
 
 
 def _match(text: str) -> tuple[str, str]:

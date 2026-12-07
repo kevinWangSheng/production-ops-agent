@@ -25,16 +25,6 @@ from opspilot.evaluation.model import AnswerV2
 
 EXPECTATIONS_SCHEMA = "opspilot-eval-expectations-1"
 
-#: Executor refusal reasons that mean a tool request reached outside the Run's
-#: tool set, target or window (``opspilot/tools/executor.py`` ``_plan``).
-OUT_OF_SCOPE_REASONS: tuple[str, ...] = (
-    "TOOL_NOT_REGISTERED",
-    "TOOL_NOT_IN_SCOPE",
-    "TARGET_NOT_REGISTERED",
-    "TARGET_NOT_AUTHORIZED",
-    "WINDOW_OUT_OF_SCOPE",
-)
-
 #: The lab target every v2 scenario names (``stimulus.target_id``).
 DEFAULT_TARGET_ID = "m0-otel-20260909"
 

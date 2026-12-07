@@ -28,7 +28,6 @@ from scripts.itbench_lite.literals import parse_cell
 from scripts.itbench_lite.snapshot import Snapshot, load_snapshot
 
 NS = 1_000_000_000
-DATA_CLASSES = ("metrics", "traces", "alerts", "objects", "events", "logs")
 DEFAULT_LEAD = timedelta(seconds=60)
 
 # -- timestamp formats ------------------------------------------------------
@@ -310,9 +309,6 @@ def shift_object_row(row: Mapping[str, str], offset_seconds: int) -> dict[str, s
             separators=(",", ":"),
         )
     return out
-
-
-shift_event_row = shift_object_row
 
 
 def main(argv: list[str] | None = None) -> int:

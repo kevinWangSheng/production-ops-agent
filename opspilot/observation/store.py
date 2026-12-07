@@ -1649,16 +1649,6 @@ class ObservationStore(_ReleaseComparisonOps, _TargetProfileOps):
                 )
             return decided
 
-    def auto_observation_decision(
-        self, incident_id: UUID, control_generation: int
-    ) -> dict[str, Any] | None:
-        """The recorded automatic-observation decision of one generation, if any."""
-        with self.transaction(snapshot=True) as conn:
-            return conn.execute(
-                "SELECT incident_id,control_generation,state,reason,attempts,next_attempt_at,session_id,created_at,updated_at FROM opspilot_self_heal_authorizations WHERE incident_id=%s AND control_generation=%s",
-                (incident_id, control_generation),
-            ).fetchone()
-
     @staticmethod
     def _lock_auto_incident(
         conn: Connection, incident_id: UUID, *, skip_locked: bool

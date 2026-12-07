@@ -17,9 +17,8 @@ import json
 import math
 import re
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 PHASES: tuple[str, ...] = (
     "deploy",
@@ -224,7 +223,3 @@ def read_attempt(csv_path: Path, attempt: int = 1) -> AttemptOutcome:
         phase_seconds=phase_seconds,
         fault_injected_at=_fault_injected_at(phases_path(csv_path, attempt)),
     )
-
-
-def as_dict(outcome: AttemptOutcome) -> dict[str, Any]:
-    return asdict(outcome)

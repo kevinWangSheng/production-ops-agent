@@ -89,7 +89,6 @@ _WAITING = (
     + ["resolved"] * 3
 )
 _IN_PROGRESS = ["queued"] * 12
-NEEDS_HUMAN_KINDS = frozenset(_WAITING) | {"marker"}
 _LONG = (
     " — the upstream dependency reported intermittent connection resets,"
     " retries amplified load on the shared pool, and the canary in the second"

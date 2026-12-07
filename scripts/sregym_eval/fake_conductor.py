@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-STAGES: tuple[str, ...] = ("setup", "diagnosis", "tearing_down", "done")
 _SUBMITTABLE = frozenset({"diagnosis", "mitigation"})
 
 

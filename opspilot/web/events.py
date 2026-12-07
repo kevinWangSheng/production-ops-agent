@@ -23,8 +23,6 @@ from opspilot.persistence import DurableStore, PersistenceError
 from opspilot.persistence.events import append_once_in
 from opspilot.persistence.events import check_event as _check
 
-MAX_EVENT_PAYLOAD_BYTES = 64 * 1024
-
 
 class CursorTooOld(Exception):
     """The requested cursor precedes the retained floor; reload the snapshot."""
@@ -125,12 +123,6 @@ class MemoryEventLog:
             if matches:
                 return event.sequence
         return self.append(subject_id, kind, payload)
-
-    def prune_before(self, subject_id: UUID, sequence: int) -> None:
-        """Drop retained events older than ``sequence`` (tests and demos)."""
-        events = self._events.get(subject_id, [])
-        self._events[subject_id] = [e for e in events if e.sequence >= sequence]
-        self._floor[subject_id] = max(self._floor.get(subject_id, 1), sequence)
 
     def read_after(
         self, subject_id: UUID, cursor: int, *, limit: int = 100

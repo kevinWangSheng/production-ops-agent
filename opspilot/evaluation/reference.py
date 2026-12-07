@@ -40,7 +40,6 @@ from opspilot.evaluation.model import (
 )
 
 EVIDENCE_SCHEMA = "opspilot-eval-reference-evidence-1"
-REFERENCE_DIR = "reference"
 EVIDENCE_FILE = "reference/evidence.json"
 REPORT_FILE = "reference/report.json"
 PROJECTION_FILE = "reference/projection.json"

@@ -1056,14 +1056,6 @@ class _ReleaseCommandOps(_TargetProfileOps):
             }
         )
 
-    def release_link(self, observation_id: UUID) -> ReleaseLinkReceipt | None:
-        """The committed consumption of ``observation_id``'s anomaly, if any."""
-        if not isinstance(observation_id, UUID):
-            raise PersistenceError("INVALID_INPUT")
-        with self.transaction(snapshot=True) as conn:
-            row = self._link_in(conn, observation_id)
-        return None if row is None else _link_receipt(row, replayed=False)
-
     def release_incident_records(self, incident_id: UUID) -> dict[str, Any] | None:
         """What a rebuild of the release incident ``incident_id`` reads (R6),
         one snapshot: the link that created it (``created`` or

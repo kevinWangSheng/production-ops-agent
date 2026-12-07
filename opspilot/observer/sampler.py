@@ -664,8 +664,3 @@ def _result_from_bundle(bundle: dict[str, Any] | None, kind: str) -> InstantResu
         detail,
         body_complete=complete,
     )
-
-
-def readings_of(sample: Sequence[StoredReading]) -> list[str]:
-    """Signal names of stored readings (log/evidence helper)."""
-    return [item.signal_name for item in sample]

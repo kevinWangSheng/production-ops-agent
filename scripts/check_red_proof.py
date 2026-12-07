@@ -49,7 +49,6 @@ RED_COLLECT = "收集失败"
 GREEN = "通过"
 SKIPPED = "跳过"
 NOT_RUN = "未运行"
-RED_KINDS = (RED_ASSERT, RED_ERROR, RED_COLLECT)
 
 
 class RedProofError(Exception):

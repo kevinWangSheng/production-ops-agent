@@ -74,10 +74,6 @@ def merge_intervals(
     return merged
 
 
-def interval_total(intervals: Iterable[tuple[float, float]]) -> float:
-    return sum(end - start for start, end in merge_intervals(intervals))
-
-
 def extension_s(interruption_s: float) -> float:
     """S-R4: the end moves out by the interruption total once it exceeds 4 h,
     only once and by at most 12 h."""
