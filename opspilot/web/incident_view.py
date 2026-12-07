@@ -214,13 +214,31 @@ def iso(value: Any) -> str | None:
     return None if moment is None else moment.isoformat()
 
 
+#: Words whose trailing period does not end a sentence (#886: a summary was
+#: cut at "i.e."). Deliberately short: "etc." more often ends one.
+_ABBREVIATIONS = frozenset(
+    {"i.e.", "e.g.", "vs.", "cf.", "viz.", "approx.", "ca.", "fig.", "eq."}
+)
+
+
+def _sentence_end(text: str) -> int | None:
+    """Index of the whitespace after the first sentence of whitespace-folded
+    ``text``; ``None`` when it is one sentence. A period that belongs to an
+    abbreviation is not an end."""
+    for match in re.finditer(r"(?<=[.!?])\s", text):
+        word = text[: match.start()].rsplit(" ", 1)[-1]
+        if word.lstrip("([\"'").lower() not in _ABBREVIATIONS:
+            return match.start()
+    return None
+
+
 def opening(text: str | None, limit: int = 220) -> str | None:
     """The first sentence, cut at a word boundary."""
     if not text:
         return None
     text = " ".join(text.split())
-    match = re.search(r"(?<=[.!?])\s", text)
-    sentence = text[: match.start()] if match else text
+    end = _sentence_end(text)
+    sentence = text if end is None else text[:end]
     if len(sentence) <= limit:
         return sentence
     cut = sentence[:limit].rsplit(" ", 1)[0]
@@ -532,10 +550,10 @@ def _lede(summary: Any) -> dict[str, str]:
     sentence: the page sets the first sentence large and keeps the rest
     beside it, so nothing of the published summary is hidden."""
     text = " ".join(str(summary or "").split())
-    match = re.search(r"(?<=[.!?])\s", text)
-    if match is None:
+    end = _sentence_end(text)
+    if end is None:
         return {"lede": text, "rest": ""}
-    return {"lede": text[: match.start()], "rest": text[match.end() :]}
+    return {"lede": text[:end], "rest": text[end + 1 :]}
 
 
 def _could_not_see(snapshot: Mapping[str, Any]) -> list[dict[str, str]]:
