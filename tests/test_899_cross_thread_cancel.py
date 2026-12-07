@@ -135,13 +135,30 @@ def test_observer_cut_leaves_the_close_to_the_worker(stalled, monkeypatch):
     """The Observer's caller cuts a stalled query at its deadline; the worker
     thread closes the socket and gives its slot back."""
     closed_on: list[str] = []
+    cancelled_on: list[str] = []
     close = socket.socket.close
+    arm, cancel = prometheus._arm, prometheus._cancel
+
+    def arm_past_the_deadline(conn, deadline):
+        # The worker's own socket timeout equals the time left, so it usually
+        # ends by itself just before the caller's wait does. Keep it blocked,
+        # so the caller's cut is what ends it, every time.
+        arm(conn, deadline)
+        if conn.sock is not None:
+            conn.sock.settimeout(20)
+
+    def recording_cancel(sock):
+        cancelled_on.append(threading.current_thread().name)
+        cancel(sock)
 
     def recording(self):
         closed_on.append(threading.current_thread().name)
         close(self)
 
     monkeypatch.setattr(socket.socket, "close", recording)
+    monkeypatch.setattr(prometheus, "_arm", arm_past_the_deadline)
+    monkeypatch.setattr(prometheus, "_cancel", recording_cancel)
+    before = prometheus._IN_FLIGHT.count
     source = PrometheusReadOnlySource(f"http://127.0.0.1:{stalled[1]}")
     started = time.monotonic()
     result = source.instant(
@@ -151,8 +168,9 @@ def test_observer_cut_leaves_the_close_to_the_worker(stalled, monkeypatch):
     assert result.status != "ok", result
     assert elapsed < 1 + PROMPT, elapsed
     end = time.monotonic() + PROMPT
-    while prometheus._IN_FLIGHT.count and time.monotonic() < end:
+    while prometheus._IN_FLIGHT.count > before and time.monotonic() < end:
         time.sleep(0.02)
-    assert prometheus._IN_FLIGHT.count == 0, "the cut worker did not end"
+    assert prometheus._IN_FLIGHT.count <= before, "the cut worker did not end"
+    assert threading.current_thread().name in cancelled_on, "the cut did not run"
     assert "opspilot-observer-http" in closed_on
     assert threading.current_thread().name not in closed_on, closed_on

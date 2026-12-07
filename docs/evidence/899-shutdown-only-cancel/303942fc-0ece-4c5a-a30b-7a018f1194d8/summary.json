@@ -1,0 +1,168 @@
+{
+  "schema": "opspilot-lab-summary-1",
+  "experiment": "m1-01-handoff-runner",
+  "run_id": "303942fc-0ece-4c5a-a30b-7a018f1194d8",
+  "frozen_at": "2026-12-07T05:49:56.718905+00:00",
+  "incident_id": "7089c5a3-3cc3-4807-953d-2aaac168d470",
+  "driver": "opspilot.investigation.runner.InvestigationRunner",
+  "model": "deepseek-flash",
+  "started": "2026-12-07T05:49:39.661989+00:00",
+  "ended": "2026-12-07T05:49:52.546425+00:00",
+  "tool_parallelism": 1,
+  "context_tokens": 1000000,
+  "tool_profile": "fixture",
+  "verdicts": {
+    "status": "handed_off",
+    "reason": "INCOMPLETE_INVESTIGATION",
+    "last_status": "handed_off",
+    "last_reason": "INCOMPLETE_INVESTIGATION",
+    "run_state": "waiting_human",
+    "conclusion_published": false,
+    "attempts": [
+      {
+        "label": "first",
+        "status": "handed_off",
+        "reason": "INCOMPLETE_INVESTIGATION",
+        "handoff_reasons": [
+          "INCOMPLETE_INVESTIGATION"
+        ]
+      }
+    ],
+    "control": null,
+    "event_kinds": [
+      "run_claimed",
+      "step_committed",
+      "tool_committed",
+      "step_committed",
+      "run_handoff"
+    ]
+  },
+  "counts": {
+    "model_requests_bound": 2,
+    "http_count": 2,
+    "prompt_tokens": 4810,
+    "completion_tokens": 2155,
+    "run_usage": {
+      "budget_limit": 2,
+      "model_requests_used": 2,
+      "model_seconds_used": 12.68531199998688,
+      "tool_operations_used": 0,
+      "tool_seconds_used": 0.0
+    },
+    "current_run_id": "303942fc-0ece-4c5a-a30b-7a018f1194d8",
+    "current_run_usage": {
+      "budget_limit": 2,
+      "model_requests_used": 2,
+      "model_seconds_used": 12.68531199998688,
+      "tool_operations_used": 0,
+      "tool_seconds_used": 0.0
+    },
+    "evidence_ids": [
+      "0277866d-a5d5-40a6-bd9f-d49ee2fe2325-t0:99e2a8fc-177d-47ec-9f9a-b273a7a64cf3"
+    ]
+  },
+  "cost": {
+    "known_cost_cny_upper": 0.029412
+  },
+  "report": {
+    "schema_version": "m0-report-v3",
+    "assessment_status": "incomplete",
+    "conclusion": "inconclusive",
+    "summary": "Only one Prometheus view was delivered in this Run: a query for rate(http_errors[5m]) against target checkout-prod returned a single sample, metric http_errors_rate = 0.042, with result_count 1 and data_as_of 2026-09-14T00:00:00+00:00 (the window start) for the authorized window 2026-09-14T00:00:00Z to 2026-09-14T01:00:00Z. That single value is not a time series and no baseline, prior-period or sibling comparison was obtained, so it cannot be characterized as elevated, normal or degraded, and no latency trend was assessed. The view carries no service/operation label breakdown, so it does not identify which operations or callers contributed to the value, and it cannot be attributed to any narrower entity than the target checkout-prod. Traces, kubernetes_state, pod_logs and change_history are not integrated in this Run, so span-level error attribution, pod/container state, log error text and recent changes were unavailable. Because the baseline checks needed to answer the elevation question were cut short by collection closure, the assessment is incomplete and inconclusive; no root cause is claimed and nothing is reported as affected or healthy beyond the single observed sample.",
+    "claims": [
+      {
+        "kind": "fact",
+        "text": "A Prometheus query with expr rate(http_errors[5m]) against target checkout-prod returned exactly one sample (result_count 1, returned_count 1, truncated false, incomplete false), reported under metric name http_errors_rate with value 0.042, with data_as_of 2026-09-14T00:00:00+00:00 for the authorized window 2026-09-14T00:00:00+00:00 to 2026-09-14T01:00:00+00:00.",
+        "evidence_ids": [
+          "0277866d-a5d5-40a6-bd9f-d49ee2fe2325-t0:99e2a8fc-177d-47ec-9f9a-b273a7a64cf3"
+        ],
+        "target_refs": [
+          "checkout-prod"
+        ],
+        "time_scope_ref": "policy-window-1"
+      },
+      {
+        "kind": "hypothesis",
+        "text": "Checkout HTTP errors may be elevated, but the single http_errors_rate sample of 0.042 at 2026-09-14T00:00:00+00:00 with no baseline series, no prior-period comparison and no per-operation or per-caller label breakdown neither confirms nor refutes elevation; it remains an untested hypothesis.",
+        "evidence_ids": [],
+        "target_refs": [
+          "checkout-prod"
+        ],
+        "time_scope_ref": "policy-window-1"
+      }
+    ],
+    "gaps": [
+      "No baseline or comparison series for http_errors_rate was obtained, so the single observed value 0.042 cannot be judged elevated or normal; the baseline check was needed and was cut short by collection closure.",
+      "The delivered view is a single sample with data_as_of equal to the window start (2026-09-14T00:00:00+00:00) rather than an interval spanning the window; coverage across 2026-09-14T00:00:00Z to 01:00:00Z is unknown.",
+      "No metric or label names identifying service, operation, route, status code or caller were returned, so the composition of the http_errors_rate value is unknown and no operation or pod can be named as the source of errors.",
+      "Traces integration is not available in this Run; span counts, parent references and per-service operation error attribution could not be examined.",
+      "kubernetes_state is not available, so pod/container readiness, restart counts and resource state under checkout-prod could not be checked.",
+      "pod_logs is not available, so application error text for checkout could not be inspected.",
+      "change_history is not available, so deployments, config changes or restarts in the window could not be correlated or ruled out.",
+      "Latency signals for checkout were not queried, so no latency trend (elevated or otherwise) is established; the question of latency change remains unassessed rather than negative."
+    ],
+    "next_steps": [
+      "Re-query http_errors_rate over the full authorized window at a defined step (e.g. 1m/5m) and compare against an equal-length baseline period immediately preceding it to determine whether 0.042 is elevated.",
+      "Query error metrics broken down by service, operation/route and status code (e.g. label group by (service, operation, status)) to identify which operations contribute to checkout HTTP errors.",
+      "Query request-rate and latency histograms for the same operations so error ratios and latency can be compared on a common baseline.",
+      "If integrations become available, inspect traces for checkout error spans with parent references, kubernetes_state for pod restarts/readiness, pod_logs for error text, and change_history for deployments during 2026-09-14T00:00:00Z to 01:00:00Z."
+    ],
+    "root_cause": null
+  },
+  "compactions": {
+    "accepted": 0,
+    "attempted": 0
+  },
+  "compaction_rows": {
+    "rows": [],
+    "step_keys": [
+      "ctx0:round-1",
+      "ctx0:round-2",
+      "conclusion:g0:ctx0:round-2"
+    ],
+    "rounds_after_last_accepted": 0
+  },
+  "offline_rebuild": {
+    "segment": "ctx0",
+    "compactions": 0,
+    "error": null
+  },
+  "offline_rebuild_detail": {
+    "compaction_attempts": 0,
+    "live_steps": 2,
+    "next_round": 3,
+    "evidence_ids": [
+      "0277866d-a5d5-40a6-bd9f-d49ee2fe2325-t0:99e2a8fc-177d-47ec-9f9a-b273a7a64cf3"
+    ]
+  },
+  "citations": {
+    "cited": [
+      {
+        "evidence_id": "0277866d-a5d5-40a6-bd9f-d49ee2fe2325-t0:99e2a8fc-177d-47ec-9f9a-b273a7a64cf3",
+        "segment": "ctx0",
+        "folded_by_accepted_compaction": false,
+        "delivered_after_rebuild": true
+      }
+    ],
+    "cited_from_folded_rounds": 0,
+    "cited_not_delivered": []
+  },
+  "report_content_sha256": "323291788a781e05ecadc4cfdf70e2365a0b005af25fc0e752f00b9494c9d275",
+  "trace": {
+    "mode": "lab",
+    "otel_trace_id": "65246a7ccbee0875aecbb1c00be052d2",
+    "dropped_spans": 0,
+    "project": "opspilot-lab-899-cancel",
+    "project_id": "671b3491-fa3f-40a4-b835-4538c759fcd3",
+    "trace_tier": "longlived",
+    "langsmith_run_id": "00000000-0000-0000-9214-68f9929d82c3",
+    "url": "https://smith.langchain.com/o/c7727675-dcae-4751-8582-7ecaae39a80f/projects/p/671b3491-fa3f-40a4-b835-4538c759fcd3/r/00000000-0000-0000-9214-68f9929d82c3?poll=true",
+    "read_back": "found"
+  },
+  "raw_ledger": {
+    "sha256": "7c667878384d1793e02723fa03fa2be4605a4ed720ef3f47cd62f83a017c8057",
+    "bytes": 6165,
+    "path": "tmp/lab-ledgers/m1-01-handoff-runner/303942fc-0ece-4c5a-a30b-7a018f1194d8/ledger.json",
+    "in_repository": false
+  }
+}
